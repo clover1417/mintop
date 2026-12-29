@@ -36,10 +36,10 @@ There's one catch, and I'd rather you hear it from me. On a Mac, mintop can only
 
 The first release isn't out yet, I was busy writing all of the above. Until it's ready you can [build it from source](CONTRIBUTING.md), and the rest of this section is what it'll look like once it is.
 
-On Linux you add [homegrown](https://github.com/clover1417/homegrown) first, and you only do it once. It's a little package shop I run for my own apps, so your normal package manager can find them and keep them updated like everything else.
+On Linux you add [sweethome](https://github.com/clover1417/sweethome) first, and you only do it once. It's the house all my apps live in, so your normal package manager learns the address and keeps them updated like everything else.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/clover1417/homegrown/main/setup.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/clover1417/sweethome/main/setup.sh | sudo bash
 ```
 
 | System | Install |
@@ -48,8 +48,8 @@ curl -fsSL https://raw.githubusercontent.com/clover1417/homegrown/main/setup.sh 
 | Fedora | `sudo dnf install mintop` |
 | openSUSE | `sudo zypper install mintop` |
 | Arch, CachyOS | `sudo pacman -Syu mintop` |
-| macOS | `brew tap clover1417/homegrown https://github.com/clover1417/homegrown`, then `brew install mintop` |
-| Windows | Run the installer from the [latest release](https://github.com/clover1417/mintop/releases/latest). With Scoop: `scoop bucket add homegrown https://github.com/clover1417/homegrown`, then `scoop install homegrown/mintop` |
+| macOS | `brew tap clover1417/sweethome https://github.com/clover1417/sweethome`, then `brew install mintop` |
+| Windows | Run the installer from the [latest release](https://github.com/clover1417/mintop/releases/latest). With Scoop: `scoop bucket add sweethome https://github.com/clover1417/sweethome`, then `scoop install sweethome/mintop` |
 
 After that you can forget about it. mintop updates together with everything else on your computer, whenever you do that, no judgement. The one exception is the Windows installer, which doesn't know how to update itself, so you run the new one over the old one.
 
