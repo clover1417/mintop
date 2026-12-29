@@ -5,8 +5,9 @@
 All I wanted was to see my VRAM.
 
 I asked `top`. It was written in 1984, so it told me about the load average.<br>
-I asked [htop](https://github.com/htop-dev/htop). It told me how long everybody had been using the GPU, which is lovely, and my VRAM was still full.<br>
-I asked [btop](https://github.com/aristocratos/btop). It showed me, in a corner so small that I needed a bigger monitor to read my monitor, and it wouldn't say who did it.<br>
+I asked [htop](https://github.com/htop-dev/htop). It knew how long everybody had been using the GPU. Lovely. Still full.<br>
+I asked [btop](https://github.com/aristocratos/btop). It showed me, in a corner so small I needed a bigger monitor to read my monitor.<br>
+So I asked btop who did it. It would rather not get involved.<br>
 I asked [nvtop](https://github.com/Syllo/nvtop). It knew everything! Then I booted Windows, and it told me to go install Linux.
 
 So I made mintop. It stands for Mintop Is Not TOP,<br>
