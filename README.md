@@ -1,14 +1,28 @@
 # mintop
 
-**M**intop **I**s **N**ot **TOP**.
+You have 4 GB of video memory. Something ate 3.9 of it. Your system monitor would love to show you a beautiful graph of your CPU.
 
-`top` tells you something is busy. mintop tells you which app is sitting on your GPU memory, on which card, and lets you ask it to leave.
+mintop shows you the app that did it, on which card, and lets you ask it to leave.
 
 ![Sort by GPU memory, open Rayforge, switch between two GPUs, then ask it to exit and watch two gigabytes come back](docs/demo.gif)
 
-*Rayforge is holding half the graphics card and doing nothing with it. It is a made up app. Everyone has a real one.*
+*Rayforge is holding half the graphics card and doing nothing with it. It's a made up app. Everyone has a real one.*
 
 It runs in a terminal on Linux, Windows and macOS. No background service, no account, nothing left running after you press `q`.
+
+## I asked the other tops first
+
+One question. Who ate my VRAM?
+
+| | What it said |
+| --- | --- |
+| `top` | It's from 1984. Nobody had VRAM to lose. |
+| [htop](https://github.com/htop-dev/htop) | Knows how much GPU time each app used. Ask about memory and it changes the subject. |
+| [btop](https://github.com/aristocratos/btop) | Gorgeous. Tells you the card is full, in letters you have to lean in for, and keeps the culprit to itself. The download on its release page can't see your GPU at all. On Windows it's [a different program](https://github.com/aristocratos/btop4win). |
+| [nvtop](https://github.com/Syllo/nvtop) | Knows exactly who did it. Respect. Then you boot Windows, and step one is installing Linux inside Windows. |
+| mintop | Rayforge, 2070 MiB. Press `x`. |
+
+I got tired of asking.
 
 ## Install
 
