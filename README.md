@@ -1,20 +1,25 @@
-```text
-###   ###  ##  ###   ##  ######   #####   ######
+<div align="center">
+<pre>
+###   ###  ##  ###   ##  ######   #####   ###### 
 #### ####  ##  ####  ##    ##    ##   ##  ##   ##
-## ### ##  ##  ## ## ##    ##    ##   ##  ######
-##  #  ##  ##  ##  ####    ##    ##   ##  ##
-##     ##  ##  ##   ###    ##     #####   ##
-```
+## ### ##  ##  ## ## ##    ##    ##   ##  ###### 
+##  #  ##  ##  ##  ####    ##    ##   ##  ##     
+##     ##  ##  ##   ###    ##     #####   ##     
+</pre>
 
 All I wanted was to see my VRAM.
 
-That was the whole dream. One number, big enough to read, and next to it the name of whatever was eating it. I figured somebody must have done this already, because there's a small army of programs out there whose name ends in top, and surely one of them had noticed that computers come with graphics cards now.
-
-You can guess how that went. So now the army has one more soldier. It runs in your terminal on Linux, Windows and macOS, and in this one VRAM gets a box as big as the CPU's.
+[Install](#install) · [The five keys](#the-five-keys-you-need) · [Usage guide](docs/usage.md) · [How it measures](docs/readings.md) · [Contributing](CONTRIBUTING.md)
 
 ![Sort by GPU memory, open Rayforge, switch between two GPUs, then ask it to exit and watch two gigabytes come back](docs/demo.gif)
 
+</div>
+
 *The villain here is Rayforge. I made it up, because I needed an app that would sit on two gigabytes of video memory, do nothing with them, and not call a lawyer. You probably have a real one open right now.*
+
+Seeing my VRAM was the whole dream. One number, big enough to read, and next to it the name of whatever was eating it. I figured somebody must have done this already, because there's a small army of programs out there whose name ends in top, and surely one of them had noticed that computers come with graphics cards now.
+
+You can guess how that went. So now the army has one more soldier. It runs in your terminal on Linux, Windows and macOS, and in this one VRAM gets a box as big as the CPU's.
 
 ## How it got to this
 
