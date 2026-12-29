@@ -16,13 +16,16 @@ elif command -v zypper >/dev/null; then
     zypper -n --no-gpg-checks install --no-recommends ./*.rpm
     remove=(zypper -n remove mintop)
 else
+    # Containers often block pacman's download sandbox.
+    sed -i '/^\[options\]/a DisableSandbox' /etc/pacman.conf
     pacman -Syu --noconfirm --needed python
     pacman -U --noconfirm ./*.pkg.tar.zst
     remove=(pacman -R --noconfirm mintop)
 fi
 
 tar -xzf ./*.tar.gz -C /tmp
-test "$(command -v mintop)" = /usr/bin/mintop
+# Fedora and Arch have /usr/sbin as a link to /usr/bin.
+test "$(readlink -f "$(command -v mintop)")" = /usr/bin/mintop
 python3 - "$notices" <<'PY'
 import sys
 from pathlib import Path
