@@ -98,7 +98,7 @@ jobs:
           - opensuse/tumbleweed:latest
         include:
           - {arch: x86_64, image: 'archlinux:base'}
-          - {arch: aarch64, image: 'ghcr.io/baerenbude-org/archlinuxarm-arm64v8:4k-pagesize-latest'}
+          - {arch: aarch64, image: 'menci/archlinuxarm:latest'}
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     steps:
       - *checkout
