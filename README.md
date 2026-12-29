@@ -22,7 +22,7 @@ One question. Who ate my VRAM?
 | [nvtop](https://github.com/Syllo/nvtop) | Knows exactly who did it. Respect. Then you boot Windows, and step one is installing Linux inside Windows. |
 | mintop | Rayforge, 2070 MiB. Press `x`. |
 
-I got tired of asking.
+I got tired of asking, so I wrote my own. Mintop Is Not TOP. It isn't htop, btop or nvtop either, but the acronym only had room for one grudge.
 
 ## Install
 
