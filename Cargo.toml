@@ -7,7 +7,7 @@ description = "A terminal task and hardware monitor"
 license = "MIT"
 
 [dependencies]
-base64 = "0.22"
+base64 = "0.23"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 ctrlc = { version = "3.5", features = ["termination"] }
 flate2 = "1"
@@ -19,7 +19,7 @@ unicode-width = "0.2"
 libc = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-netlink-packet-core = "0.9"
+netlink-packet-core = "1.0"
 netlink-packet-sock-diag = "0.5"
 netlink-sys = "0.9"
 
@@ -31,7 +31,7 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
 objc2-io-kit = { version = "0.3.2", default-features = false, features = ["std", "libc"] }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
     "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_Graphics_Dxgi", "Win32_Graphics_DXCore", "Win32_System_LibraryLoader", "Win32_System_Performance",
     "Win32_System_SystemInformation", "Win32_System_Threading", "Wdk_Graphics_Direct3D",
     "Win32_UI_Shell", "Win32_System_Com", "Win32_UI_WindowsAndMessaging", "Win32_System_Diagnostics_ToolHelp",
