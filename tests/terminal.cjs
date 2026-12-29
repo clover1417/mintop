@@ -19,5 +19,6 @@ child.onData(chunk => {
 child.onExit(({ exitCode }) => {
   clearTimeout(deadline);
   if (exitCode !== 0 || state !== "quit") throw Error("ConPTY exit: " + exitCode + " in " + state);
-  console.log("Passed: interactive Tasks, pause and quit in ConPTY");
+  // node-pty keeps its worker thread alive after the program has quit: microsoft/node-pty#887
+  process.stdout.write("Passed: interactive Tasks, pause and quit in ConPTY\n", () => process.exit(0));
 });

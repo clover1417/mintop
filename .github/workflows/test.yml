@@ -24,6 +24,7 @@ jobs:
           - {os: macos-15, target: aarch64-apple-darwin, id: macos-aarch64}
           - {os: macos-15-intel, target: x86_64-apple-darwin, id: macos-x86_64}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     env:
       TARGET: ${{ matrix.target }}
       CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
