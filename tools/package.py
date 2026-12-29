@@ -51,10 +51,9 @@ def inspect(data, system, arch):
 
 
 @cache
-def objc_notice(commit):
-    # objc2's crates reference their workspace's common license outside the archive.
-    if not re.fullmatch("[0-9a-f]{40}", commit):
-        raise ValueError("Invalid objc2 source revision")
+def objc_notice():
+    # objc2's crates ship without a license file. This is the commit that added the text to its repository.
+    commit = "ee9a7ada2131f5944b8750428e265c15632f2a19"
     url = f"https://raw.githubusercontent.com/madsmtm/objc2/{commit}/LICENSE-MIT.txt"
     body = subprocess.check_output(["curl", "-fsSL", "--retry", "3", url])
     if b"Permission is hereby granted" not in body:
@@ -71,7 +70,6 @@ def notices(target, destination):
                 "cargo",
                 "metadata",
                 "--locked",
-                "--offline",
                 "--format-version",
                 "1",
                 "--filter-platform",
@@ -107,8 +105,7 @@ def notices(target, destination):
                 if not files:
                     if pkg["repository"] != "https://github.com/madsmtm/objc2" or "MIT" not in pkg["license"]:
                         raise ValueError(f"No license text in {base}. Check the upstream package.")
-                    vcs = json.load(archive.extractfile(f"{base}/.cargo_vcs_info.json"))
-                    out.write(objc_notice(vcs["git"]["sha1"]) + b"\n")
+                    out.write(objc_notice() + b"\n")
                 for item in files:
                     out.write(f"\n{item.name}\n\n".encode())
                     out.write(archive.extractfile(item).read() + b"\n")
