@@ -1,0 +1,13 @@
+name: Feature request
+description: Suggest an improvement to mintop.
+body:
+  - type: textarea
+    attributes:
+      label: What are you trying to find out or do?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What would help?
+    validations:
+      required: true
