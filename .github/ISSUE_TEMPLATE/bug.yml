@@ -1,0 +1,20 @@
+name: Bug report
+description: Report a crash, an incorrect reading or a broken control.
+body:
+  - type: input
+    attributes:
+      label: mintop version, operating system and terminal
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: How can we reproduce it?
+      description: Include the keys you pressed. Remove private names and paths.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What happened, and what did you expect?
+      description: For a reading, include the device and what you compared it with.
+    validations:
+      required: true

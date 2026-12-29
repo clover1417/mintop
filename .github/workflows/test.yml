@@ -1,0 +1,201 @@
+name: mintop
+
+on:
+  pull_request:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, id: linux-x86_64}
+          - {os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, id: linux-aarch64}
+          - {os: ubuntu-22.04, target: armv7-unknown-linux-gnueabihf, id: linux-armv7}
+          - {os: windows-2025, target: x86_64-pc-windows-msvc, id: windows-x64}
+          - {os: windows-11-arm, target: aarch64-pc-windows-msvc, id: windows-arm64}
+          - {os: macos-15, target: aarch64-apple-darwin, id: macos-aarch64}
+          - {os: macos-15-intel, target: x86_64-apple-darwin, id: macos-x86_64}
+    runs-on: ${{ matrix.os }}
+    env:
+      TARGET: ${{ matrix.target }}
+      CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
+      CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_RUNNER: qemu-arm -L /usr/arm-linux-gnueabihf
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake libarchive-tools rpm zstd
+          if [[ "$TARGET" == armv7-* ]]; then
+            sudo apt-get install -y gcc-arm-linux-gnueabihf libc6-dev-armhf-cross qemu-user
+          fi
+      - run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy --target "$TARGET"
+          rustup default stable
+          cargo fmt --check
+          cargo clippy --locked --all-targets --target "$TARGET" -- -D warnings
+          cargo test --locked --target "$TARGET" -- --include-ignored
+      - run: |
+          python tools/build.py --target "$TARGET"
+          exe=mintop
+          if [[ "$TARGET" == *windows* ]]; then exe=mintop.exe; fi
+          python tools/package.py "$TARGET" "target/$TARGET/release/$exe" --out packages
+      - name: Exercise the portable archive
+        if: runner.os != 'Windows'
+        run: |
+          mkdir portable
+          tar xzf packages/*.tar.gz -C portable
+          cmp "target/$TARGET/release/mintop" portable/mintop
+          test -s portable/THIRD-PARTY.txt
+          if [[ "$TARGET" == armv7-* ]]; then
+            python tests/terminal.py qemu-arm -L /usr/arm-linux-gnueabihf portable/mintop
+          else
+            python tests/terminal.py portable/mintop
+          fi
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tests/windows.ps1 -Arch "${{ matrix.id == 'windows-arm64' && 'arm64' || 'x64' }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: deliver-${{ matrix.id }}
+          path: packages/*
+          if-no-files-found: error
+
+  distros:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        image:
+          - debian:12
+          - debian:13
+          - ubuntu:22.04
+          - ubuntu:24.04
+          - ubuntu:26.04
+          - fedora:44
+          - fedora:45
+          - opensuse/leap:16.0
+          - opensuse/leap:16.1
+          - opensuse/tumbleweed:latest
+        include:
+          - {arch: x86_64, image: 'archlinux:base'}
+          - {arch: aarch64, image: 'ghcr.io/baerenbude-org/archlinuxarm-arm64v8:4k-pagesize-latest'}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: deliver-linux-${{ matrix.arch }}
+          path: packages
+      - run: |
+          docker run --rm -v "$PWD/packages:/packages:ro" -v "$PWD/tests:/tests:ro" \
+            "${{ matrix.image }}" bash /tests/linux.sh
+
+  guests:
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [single, dual, many, arm64]
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: deliver-linux-${{ matrix.profile == 'arm64' && 'aarch64' || 'x86_64' }}
+          path: packages
+      - env:
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y acl python3-pexpect python3-pyte qemu-system-gui qemu-system-x86 qemu-system-arm qemu-efi-aarch64
+          arch=amd64
+          args=()
+          if [[ "$PROFILE" == arm64 ]]; then
+            arch=arm64
+            args=(--efi /usr/share/AAVMF/AAVMF_CODE.fd --vars /usr/share/AAVMF/AAVMF_VARS.fd)
+          else
+            sudo setfacl -m "u:$USER:rw" /dev/kvm
+          fi
+          image=$(awk -v a="-$arch-" 'index($2, a) {print $2}' tests/guest.sha512)
+          build=$(echo "$image" | cut -d- -f5-6 | cut -d. -f1)
+          curl --fail --location --retry 3 -O "https://cloud.debian.org/images/cloud/bookworm/$build/$image"
+          sha512sum -c --ignore-missing tests/guest.sha512
+          tar xzf packages/*.tar.gz
+          /usr/bin/python3 tests/guest.py "$PROFILE" ./mintop "$image" "${args[@]}"
+
+  tap:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: deliver-macos-*
+          merge-multiple: true
+          path: packages
+      - run: python3 tools/package.py formula --out packages
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: deliver-formula
+          path: packages/mintop.rb
+          if-no-files-found: error
+
+  homebrew:
+    needs: tap
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, macos-26, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: deliver-{macos-*,formula}
+          merge-multiple: true
+          path: packages
+      - run: bash tests/homebrew.sh
+
+  windows-client:
+    needs: build
+    runs-on: windows-11-arm
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: deliver-windows-x64
+          path: packages
+      - run: ./tests/windows.ps1 -Arch x64 -Client 11
+
+  windows-10:
+    needs: build
+    # Set this label only for disposable, isolated Windows 10 x64 VMs.
+    if: vars.MINTOP_WINDOWS_10_VM != ''
+    runs-on: ${{ vars.MINTOP_WINDOWS_10_VM }}
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: deliver-windows-x64
+          path: packages
+      - shell: pwsh
+        run: ./tests/windows.ps1 -Arch x64 -Client 10
