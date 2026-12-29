@@ -2,21 +2,23 @@
 
 <img src="docs/logo.svg" width="500" alt="mintop">
 
-### ❧ All I wanted was to see my VRAM. ☙
+### 𝐀𝐥𝐥 𝐈 𝐰𝐚𝐧𝐭𝐞𝐝 𝐰𝐚𝐬 𝐭𝐨 𝐬𝐞𝐞 𝐦𝐲 𝐕𝐑𝐀𝐌.
 
 [Install](#install) · [The five keys](#the-five-keys-you-need) · [Usage guide](docs/usage.md) · [How it measures](docs/readings.md) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
-> I asked `top` first. `top` was written in 1984, when nobody had a GPU and the brand new Macintosh had 128 KB of memory for the whole computer, screen included. I said VRAM. It thought about that for a while, and then it told me about the load average.
->
-> I asked [htop](https://github.com/htop-dev/htop). It knew how long everybody had been using the GPU. Lovely. Still full.
->
-> I asked [btop](https://github.com/aristocratos/btop). It showed me, in a corner so small I needed a bigger monitor to read my monitor. So I asked who did it, and btop would rather not get involved.
->
-> I asked [nvtop](https://github.com/Syllo/nvtop). It knew everything! Then I booted Windows, and it told me to go install Linux.
->
-> So I made mintop. It stands for Mintop Is Not TOP, which is exactly what somebody who just made another top would say.
+> One question. Who ate my VRAM?
+
+| | What it said |
+| --- | --- |
+| `top` | It's from 1984. Nobody had VRAM to lose. |
+| [htop](https://github.com/htop-dev/htop) | Knows how much GPU time each app used. Ask about memory and it changes the subject. |
+| [btop](https://github.com/aristocratos/btop) | Gorgeous. Tells you the card is full, in letters you have to lean in for, and keeps the culprit to itself. The download on its release page can't see your GPU at all. On Windows it's [a different program](https://github.com/aristocratos/btop4win). |
+| [nvtop](https://github.com/Syllo/nvtop) | Knows exactly who did it. Respect. Then you boot Windows, and step one is installing Linux inside Windows. |
+| mintop | Rayforge, 2070 MiB. Press `x`. |
+
+I got tired of asking, so I wrote my own. It's called mintop, which stands for Mintop Is Not TOP, which is exactly what somebody who just made another top would say.
 
 <div align="center">
 
