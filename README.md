@@ -1,15 +1,52 @@
 <div align="center">
-<pre>
-###   ###  ##  ###   ##  ######   #####   ###### 
-#### ####  ##  ####  ##    ##    ##   ##  ##   ##
-## ### ##  ##  ## ## ##    ##    ##   ##  ###### 
-##  #  ##  ##  ##  ####    ##    ##   ##  ##     
-##     ##  ##  ##   ###    ##     #####   ##     
-</pre>
 
-All I wanted was to see my VRAM.
+<img src="docs/logo.svg" width="500" alt="mintop">
+
+ᴀʟʟ ɪ ᴡᴀɴᴛᴇᴅ ᴡᴀꜱ ᴛᴏ ꜱᴇᴇ ᴍʏ ᴠʀᴀᴍ.
+
+𝐀𝐥𝐥 𝐈 𝐰𝐚𝐧𝐭𝐞𝐝 𝐰𝐚𝐬 𝐭𝐨 𝐬𝐞𝐞 𝐦𝐲 𝐕𝐑𝐀𝐌.
+
+𝑨𝒍𝒍 𝑰 𝒘𝒂𝒏𝒕𝒆𝒅 𝒘𝒂𝒔 𝒕𝒐 𝒔𝒆𝒆 𝒎𝒚 𝑽𝑹𝑨𝑴.
+
+𝓐𝓵𝓵 𝓘 𝔀𝓪𝓷𝓽𝓮𝓭 𝔀𝓪𝓼 𝓽𝓸 𝓼𝓮𝓮 𝓶𝔂 𝓥𝓡𝓐𝓜.
+
+𝕬𝖑𝖑 𝕴 𝖜𝖆𝖓𝖙𝖊𝖉 𝖜𝖆𝖘 𝖙𝖔 𝖘𝖊𝖊 𝖒𝖞 𝖁𝕽𝕬𝕸.
+
+𝔸𝕝𝕝 𝕀 𝕨𝕒𝕟𝕥𝕖𝕕 𝕨𝕒𝕤 𝕥𝕠 𝕤𝕖𝕖 𝕞𝕪 𝕍ℝ𝔸𝕄.
+
+𝙰𝚕𝚕 𝙸 𝚠𝚊𝚗𝚝𝚎𝚍 𝚠𝚊𝚜 𝚝𝚘 𝚜𝚎𝚎 𝚖𝚢 𝚅𝚁𝙰𝙼.
+
+𝗔𝗹𝗹 𝗜 𝘄𝗮𝗻𝘁𝗲𝗱 𝘄𝗮𝘀 𝘁𝗼 𝘀𝗲𝗲 𝗺𝘆 𝗩𝗥𝗔𝗠.
+
+𝘼𝙡𝙡 𝙄 𝙬𝙖𝙣𝙩𝙚𝙙 𝙬𝙖𝙨 𝙩𝙤 𝙨𝙚𝙚 𝙢𝙮 𝙑𝙍𝘼𝙈.
+
+Ａｌｌ Ｉ ｗａｎｔｅｄ ｗａｓ ｔｏ ｓｅｅ ｍｙ ＶＲＡＭ.
+
+### 𝐀𝐥𝐥 𝐈 𝐰𝐚𝐧𝐭𝐞𝐝 𝐰𝐚𝐬 𝐭𝐨 𝐬𝐞𝐞... 𝐌𝐘 𝐃𝐀𝐌𝐍 <img src="docs/vram.svg" height="15" alt="VRAM">!!!
 
 [Install](#install) · [The five keys](#the-five-keys-you-need) · [Usage guide](docs/usage.md) · [How it measures](docs/readings.md) · [Contributing](CONTRIBUTING.md)
+
+</div>
+
+> One question. Who ate my VRAM?
+
+| | What it said |
+| --- | --- |
+| `top` | It's from 1984. Nobody had VRAM to lose. |
+| [htop](https://github.com/htop-dev/htop) | Knows how much GPU time each app used. Ask about memory and it changes the subject. |
+| [btop](https://github.com/aristocratos/btop) | Gorgeous. Tells you the card is full, in letters you have to lean in for, and keeps the culprit to itself. The download on its release page can't see your GPU at all. On Windows it's [a different program](https://github.com/aristocratos/btop4win). |
+| [nvtop](https://github.com/Syllo/nvtop) | Knows exactly who did it. Respect. Then you boot Windows, and step one is installing Linux inside Windows. |
+| mintop | Rayforge, 2070 MiB. Press `x`. |
+
+I kept asking anyway. htop told me how long everybody had been using the GPU. Lovely. Still full. btop showed me, in a corner so small I needed a bigger monitor to read my monitor, and when I asked who did it, it would rather not get involved.
+
+And that was btop on a good day, with one normal graphics card. Give it [eight of them](https://github.com/aristocratos/btop/issues/874) and it crashes when the window is too narrow, which seems harsh on the one person who could afford eight. Put an Intel chip next to an NVIDIA card and [the Intel one only shows up for root](https://github.com/aristocratos/btop/issues/1040), like a cat that hides from guests. One AMD chip got its [VRAM up to 138 percent](https://github.com/aristocratos/btop/issues/1880), and btop took one look at the number and died. Honestly, fair.
+
+Don't bring it anything exotic either. Plug in a Moore Threads card from China, and as far as btop knows you've bought a very expensive fan. nvtop is more worldly. It knows MetaX, Enflame and Iluvatar CoreX, which are all real chips and all sound like allergy medicine. mintop has never met a Moore Threads in its life, but on Linux it'll read you the name off the box and put a dash next to everything it doesn't know.
+
+I got tired of asking, so I wrote my own. It's called mintop, which stands for Mintop Is Not TOP, which is exactly what somebody who just made another top would say.
+
+<div align="center">
 
 ![Sort by GPU memory, open Rayforge, switch between two GPUs, then ask it to exit and watch two gigabytes come back](docs/demo.gif)
 
@@ -17,31 +54,13 @@ All I wanted was to see my VRAM.
 
 *The villain here is Rayforge. I made it up, because I needed an app that would sit on two gigabytes of video memory, do nothing with them, and not call a lawyer. You probably have a real one open right now.*
 
-Seeing my VRAM was the whole dream. One number, big enough to read, and next to it the name of whatever was eating it. I figured somebody must have done this already, because there's a small army of programs out there whose name ends in top, and surely one of them had noticed that computers come with graphics cards now.
+## Who ate it
 
-You can guess how that went. So now the army has one more soldier. It runs in your terminal on Linux, Windows and macOS, and in this one VRAM gets a box as big as the CPU's.
+You know the evening. The model you spent an hour downloading refuses to load, because something has already eaten 3.9 of your 4 GB. You close the browser, because it's always the browser. Still full. Somewhere in there a program is lying across your graphics card like a cat on a keyboard.
 
-## How it got to this
+In mintop, VRAM gets a box as big as the CPU's, with the numbers written out so you can stop squinting. Press `v` and the greediest app floats to the top of the list. Press `x` and mintop asks it to leave, politely, after checking with you first. For the ones who don't do polite there's a capital `X`.
 
-You know the evening. The game stutters, or the render dies, or the model you spent an hour downloading refuses to load and tells you it's out of memory. You have 4 GB of the stuff and something has eaten 3.9 of it. You close the browser, because it's always the browser. Still full. You close the thing you forgot you opened on Tuesday. Still full. Somewhere in there a program is lying across your graphics card like a cat on a keyboard, and you'd like to know its name before you start closing things with your eyes shut.
-
-So you open a system monitor, and that's where the real trouble begins.
-
-I'd start with `top`, out of respect. `top` was written in 1984, the same year the first Macintosh came out with 128 KB of memory for the entire computer, screen included. Asking it about VRAM is like asking your grandfather why your video isn't going viral. He'll listen very politely, he'll nod, and then he'll tell you about the load average. I'm not going to bully him. He's been right about the load average for forty years.
-
-Next door lives [htop](https://github.com/htop-dev/htop), who is younger, wears colors, and has actually heard of GPUs. This is where I got my hopes up. htop can tell you how much GPU time every program has used, which is a lovely thing to know and the answer to somebody else's question. It's like calling the landlord because there's a stranger's car in your parking spot, and getting a detailed report on how fast everyone in the building drives. Thank you. The car is still there.
-
-Then there's [btop](https://github.com/aristocratos/btop), and let me say first that btop is gorgeous. It's the one you leave open when somebody walks past your desk. And btop does know about VRAM! It keeps it in a corner so small that you need a bigger monitor to read your monitor. So you lean in, you squint, you hold your breath, and you learn that your card is full. Great. You knew that. That's why you came. And who did it? btop would rather not get involved.
-
-That's on a good day, when the GPU box shows up at all. The ready made download on btop's release page is built without GPU support and never brings it up, so you can spend a whole evening in the settings looking for a box that was never in there. On Intel graphics you get the load and the clock, and the memory is left as an exercise. There's also a [bug report](https://github.com/aristocratos/btop/issues/1880) about an AMD chip whose VRAM climbed to 138 percent, at which point btop crashed, and I have to say I understand it completely. On Windows it becomes a separate program called [btop4win](https://github.com/aristocratos/btop4win), which sounds like something you'd download from a forum in 2006 and then have to explain to your dad.
-
-And then, at the end of the road, [nvtop](https://github.com/Syllo/nvtop). nvtop does it right. It knows the card, it knows the memory, it knows the names. If you never leave Linux, you can close this page and go install it, and I won't even be offended. But one day you boot Windows, because that's where the game is, and nvtop's plan for Windows starts with installing Linux inside Windows. You only wanted to know who was eating your memory, and now you're the proud owner of a second operating system, which is also eating your memory.
-
-That's about when I gave up asking and wrote my own. It's called mintop, which stands for Mintop Is Not TOP, which is exactly what somebody who just made another top would say.
-
-So here's the deal. VRAM gets its own box, right there on the first page, with the numbers written out so you can stop squinting: how much is used, how much is free, and how much the driver quietly keeps for itself. Press `v` and the greediest app floats to the top of the list. Press `x` and mintop asks it to leave, politely, after checking with you first. For the ones who don't do polite there's a capital `X`. And when you press `q`, it's gone. No background service, no account, nothing left running, because it would be pretty embarrassing to go through all this and end up as the thing eating your memory.
-
-There's one catch, and I'd rather you hear it from me. On a Mac, mintop can only read the total. It'll tell you the card is full and it won't tell you who did it. Yes, that's exactly what I spent a paragraph making fun of btop for. I heard it too.
+It runs in your terminal on Linux, Windows and macOS, and when you press `q` nothing stays behind. On a Mac it can only read the total, so it'll tell you the card is full and it won't tell you who did it. Yes, I just made fun of btop for that. I heard it too.
 
 ## Install
 
