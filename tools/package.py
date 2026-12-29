@@ -114,13 +114,14 @@ def notices(target, destination):
 
 
 def linux(work, out, arch, binary, notice):
-    stage = work / "root"
-    exe = stage / "usr/bin/mintop"
-    doc = stage / "usr/share/doc/mintop" / NOTICES
-    for src, dest in [(binary, exe), (notice, doc)]:
-        dest.parent.mkdir(parents=True)
-        shutil.copy(src, dest)
-    exe.chmod(0o755)
+    # Container images drop everything else under /usr/share/doc, so each format gets the place its distros keep.
+    debian, stage = work / "deb", work / "rpm"
+    for root, place in [(debian, "doc/mintop/copyright"), (stage, f"licenses/mintop/{NOTICES}")]:
+        exe, doc = root / "usr/bin/mintop", root / "usr/share" / place
+        for src, dest in [(binary, exe), (notice, doc)]:
+            dest.parent.mkdir(parents=True)
+            shutil.copy(src, dest)
+        exe.chmod(0o755)
     glibc = max(
         re.findall(rb"GLIBC_(\d+\.\d+)", exe.read_bytes()), key=lambda v: tuple(map(int, v.split(b".")))
     ).decode()
@@ -134,7 +135,7 @@ set(CPACK_PACKAGE_CONTACT "mintop <205713029+clover1417@users.noreply.github.com
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "{DESC}")
 set(CPACK_PACKAGE_DESCRIPTION "{DESC}")
 set(CPACK_RPM_PACKAGE_DESCRIPTION "{DESC}")
-set(CPACK_INSTALLED_DIRECTORIES "{stage};/")
+set(CPACK_INSTALLED_DIRECTORIES "{work}/$ENV{{STAGE}};/")
 set(CPACK_PACKAGING_INSTALL_PREFIX "/")
 set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE {ARCHES[arch]})
 set(CPACK_DEBIAN_PACKAGE_SECTION utils)
@@ -144,12 +145,13 @@ set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 set(CPACK_RPM_PACKAGE_ARCHITECTURE {arch})
 set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
 set(CPACK_RPM_PACKAGE_GROUP "System/Monitoring")
+set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION "/usr/share/licenses")
 set(CPACK_RPM_CHANGELOG_FILE "/dev/null")
 set(CPACK_RPM_SPEC_INSTALL_POST "/bin/true")
 set(CPACK_RPM_SPEC_MORE_DEFINE "%global _buildhost mintop\\n%global _build_id_links none\\n%global _rpmformat 4")
 """)
-    subprocess.run(["cpack", "-G", "DEB;RPM"], cwd=work, check=True)
     for kind in ["deb", "rpm"]:
+        subprocess.run(["cpack", "-G", kind.upper()], cwd=work, env=os.environ | {"STAGE": kind}, check=True)
         (package,) = work.glob(f"*.{kind}")
         shutil.move(package, out / package.name)
 
