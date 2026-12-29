@@ -128,7 +128,7 @@ fn system_times() -> Option<(u64, u64)> {
 fn busy_fraction((old_idle, old_total): (u64, u64), (idle, total): (u64, u64)) -> Option<f64> {
     let elapsed = total.checked_sub(old_total)?;
     let active = elapsed.checked_sub(idle.checked_sub(old_idle)?)?;
-    (elapsed > 0).then(|| 100. * active as f64 / elapsed as f64)
+    (elapsed > 0).then_some(100. * active as f64 / elapsed as f64)
 }
 
 fn instance_key(name: &str) -> Option<(u16, u32)> {
