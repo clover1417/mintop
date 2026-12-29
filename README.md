@@ -12,11 +12,13 @@
 
 | | What it said |
 | --- | --- |
-| `top` | It's from 1984. Nobody had VRAM to lose. The brand new Macintosh had 128 KB of memory for the whole computer, screen included. It thought about my question for a while, and then it told me about the load average. |
-| [htop](https://github.com/htop-dev/htop) | Knows how long everybody has been using the GPU. Lovely. Still full. Ask about memory and it changes the subject. |
-| [btop](https://github.com/aristocratos/btop) | Gorgeous. Shows me VRAM in a corner so small I need a bigger monitor to read my monitor. I asked who did it, and it would rather not get involved. The download on its release page can't see your GPU at all. On Windows it's [a different program](https://github.com/aristocratos/btop4win). |
-| [nvtop](https://github.com/Syllo/nvtop) | Knows everything! Respect. Then I booted Windows, and step one was installing Linux inside Windows. |
+| `top` | It's from 1984. Nobody had VRAM to lose. |
+| [htop](https://github.com/htop-dev/htop) | Knows how much GPU time each app used. Ask about memory and it changes the subject. |
+| [btop](https://github.com/aristocratos/btop) | Gorgeous. Tells you the card is full, in letters you have to lean in for, and keeps the culprit to itself. The download on its release page can't see your GPU at all. On Windows it's [a different program](https://github.com/aristocratos/btop4win). |
+| [nvtop](https://github.com/Syllo/nvtop) | Knows exactly who did it. Respect. Then you boot Windows, and step one is installing Linux inside Windows. |
 | mintop | Rayforge, 2070 MiB. Press `x`. |
+
+I kept asking anyway. htop told me how long everybody had been using the GPU. Lovely. Still full. btop showed me, in a corner so small I needed a bigger monitor to read my monitor, and when I asked who did it, it would rather not get involved.
 
 And that was btop on a good day, with one normal graphics card. Give it [eight of them](https://github.com/aristocratos/btop/issues/874) and it crashes when the window is too narrow, which seems harsh on the one person who could afford eight. Put an Intel chip next to an NVIDIA card and [the Intel one only shows up for root](https://github.com/aristocratos/btop/issues/1040), like a cat that hides from guests. One AMD chip got its [VRAM up to 138 percent](https://github.com/aristocratos/btop/issues/1880), and btop took one look at the number and died. Honestly, fair.
 
