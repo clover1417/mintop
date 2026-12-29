@@ -2,18 +2,23 @@
 
 <img src="docs/logo.svg" width="500" alt="mintop">
 
-All I wanted was to see my VRAM.
-
-I asked `top`. It was written in 1984, so it told me about the load average.<br>
-I asked [htop](https://github.com/htop-dev/htop). It knew how long everybody had been using the GPU. Lovely. Still full.<br>
-I asked [btop](https://github.com/aristocratos/btop). It showed me, in a corner so small I needed a bigger monitor to read my monitor.<br>
-So I asked btop who did it. It would rather not get involved.<br>
-I asked [nvtop](https://github.com/Syllo/nvtop). It knew everything! Then I booted Windows, and it told me to go install Linux.
-
-So I made mintop. It stands for Mintop Is Not TOP,<br>
-which is exactly what somebody who just made another top would say.
+### ❧ All I wanted was to see my VRAM. ☙
 
 [Install](#install) · [The five keys](#the-five-keys-you-need) · [Usage guide](docs/usage.md) · [How it measures](docs/readings.md) · [Contributing](CONTRIBUTING.md)
+
+</div>
+
+> I asked `top` first. `top` was written in 1984, when nobody had a GPU and the brand new Macintosh had 128 KB of memory for the whole computer, screen included. I said VRAM. It thought about that for a while, and then it told me about the load average.
+>
+> I asked [htop](https://github.com/htop-dev/htop). It knew how long everybody had been using the GPU. Lovely. Still full.
+>
+> I asked [btop](https://github.com/aristocratos/btop). It showed me, in a corner so small I needed a bigger monitor to read my monitor. So I asked who did it, and btop would rather not get involved.
+>
+> I asked [nvtop](https://github.com/Syllo/nvtop). It knew everything! Then I booted Windows, and it told me to go install Linux.
+>
+> So I made mintop. It stands for Mintop Is Not TOP, which is exactly what somebody who just made another top would say.
+
+<div align="center">
 
 ![Sort by GPU memory, open Rayforge, switch between two GPUs, then ask it to exit and watch two gigabytes come back](docs/demo.gif)
 
