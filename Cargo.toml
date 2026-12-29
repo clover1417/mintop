@@ -1,0 +1,41 @@
+[package]
+name = "mintop"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "A terminal task and hardware monitor"
+license = "MIT"
+
+[dependencies]
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+ctrlc = { version = "3.5", features = ["termination"] }
+flate2 = "1"
+ratatui = { version = "0.30", default-features = false, features = ["crossterm_0_29"] }
+sysinfo = "0.40.5"
+unicode-width = "0.2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+netlink-packet-core = "0.9"
+netlink-packet-sock-diag = "0.5"
+netlink-sys = "0.9"
+
+[target.'cfg(any(target_os = "linux", windows))'.dependencies]
+nvml-wrapper = "0.13"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFBase", "CFData", "CFDictionary", "CFNumber", "CFString"] }
+objc2-io-kit = { version = "0.3.2", default-features = false, features = ["std", "libc"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_Graphics_Dxgi", "Win32_Graphics_DXCore", "Win32_System_LibraryLoader", "Win32_System_Performance",
+    "Win32_System_SystemInformation", "Win32_System_Threading", "Wdk_Graphics_Direct3D",
+    "Win32_UI_Shell", "Win32_System_Com", "Win32_UI_WindowsAndMessaging", "Win32_System_Diagnostics_ToolHelp",
+] }
+
+[profile.release]
+strip = true
