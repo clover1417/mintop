@@ -46,33 +46,12 @@ jobs:
 
   draft:
     needs: prepare
-    runs-on: ubuntu-24.04
     permissions:
       contents: write
       id-token: write
       attestations: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-notes
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: verified-assets
-          path: assets
-      - id: provenance
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: assets/*
-      - name: Create draft from verified files
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
-        working-directory: assets
-        run: |
-          sha256sum --check --strict SHA256SUMS
-          cp "$BUNDLE" mintop.sigstore.json
-          gh release create "$GITHUB_REF_NAME" ./* --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --draft --title "mintop $GITHUB_REF_NAME" --notes-file ../notes.md
-
-  # Protected signing and shared repository handoff: consume verified-assets
-  # after draft approval. Keep the tested files intact and attach detached signatures.
+    uses: clover1417/sweethome/.github/workflows/draft.yml@main
+    with:
+      title: mintop
+      material: release-notes
+      notes: notes.md
