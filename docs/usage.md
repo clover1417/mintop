@@ -2,7 +2,7 @@
 
 Run `mintop` in a UTF-8 terminal with at least 58 columns and 15 rows. A wider terminal shows more disk and network columns.
 
-There are three pages: **Tasks** for apps and processes, **System** for the machine itself, and **GPU** for each graphics adapter and the programs using it.
+There are three pages. **Tasks** has your apps and processes, **System** is the machine itself. **GPU** shows each graphics adapter with the programs using it.
 
 ## Moving around
 
@@ -37,11 +37,11 @@ Press the same key again to reverse the order.
 | `m` | RAM |
 | `d` | Disk reads |
 | `w` | Disk writes |
-| `n` | TCP traffic, Linux only |
+| `n` | TCP traffic, linux only |
 | `a` | Name |
 | `p` | PID |
 
-Sorting by something hidden brings its column into view. On Windows, reads and writes count all of a process's I/O, because that is what Windows reports.
+Sorting by something hidden brings its column into view. On windows, reads and writes count all of a process's I/O, because that is what windows reports.
 
 ## More than one GPU
 
@@ -49,7 +49,7 @@ Sorting by something hidden brings its column into view. On Windows, reads and w
 
 ## Ending a process
 
-`x` asks the selected app to exit. `X` forces it. mintop then asks you to confirm with `y` on Linux and macOS, or `Ctrl+y` on Windows. Any other key cancels.
+`x` asks the selected app to exit. `X` forces it. mintop then asks you to confirm with `y` on linux and macOS, or `Ctrl+y` on windows. Any other key cancels.
 
 Before it acts, mintop checks the owner, start time and executable again, so a PID that was reused in the meantime is left alone.
 
