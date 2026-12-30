@@ -27,19 +27,20 @@ FPS = 5
 # Seconds on the GIF. Each frame is one new reading, played back at 5x.
 KEYS = {2: "v", 4: "Enter", 7: "]", 9: "[", 11: "x", 13: "y"}
 DURATION = 17
-# Host MiB, device MiB, milliseconds of CPU work per second.
+# Host MiB, device MiB, milliseconds of CPU work per second. The save window acts out
+# https://gitlab.gnome.org/GNOME/xdg-desktop-portal-gnome/-/issues/118 (that one got to 5202 MiB).
 APPS = {
     "WaveSmith": (144, 0, 164),
     "MossCut": (216, 224, 84),
     "Pinebrush": (96, 112, 44),
     "LoopDeck": (52, 32, 22),
-    "Rayforge": (160, 640, 0),
+    "GNOME Save As": (160, 640, 0),
     "DriftNote": (28, 0, 0),
     "ClipNest": (12, 0, 0),
-    "Postbird": (68, 0, 0),
+    "Postwren": (68, 0, 0),
 }
-CHILDREN = {"RayRender": (80, 448, 0), "RayCache": (36, 256, 0)}
-GROUP = {"Rayforge", *CHILDREN}
+CHILDREN = {"Just One Meme": (80, 448, 0), "One More Meme": (36, 256, 0)}
+GROUP = {"GNOME Save As", *CHILDREN}
 
 
 def gpu_memory(mib):
@@ -85,7 +86,7 @@ def gpu_memory(mib):
 
 
 def worker(name):
-    if name == "Rayforge":
+    if name == "GNOME Save As":
         for child in CHILDREN:
             if os.fork() == 0:
                 name = child
@@ -101,7 +102,7 @@ def worker(name):
     os.close(1)
 
     # Grow and evict a preview cache in short runs. No rendering kernels.
-    if name == "RayCache":
+    if name == "One More Meme":
         previews = []
         warmup = (0, 2, 6, 3, 0, 4, 7, 6, 2, 0, 1, 5, 2, 0, 4)
         for count in (*warmup, 6, 6, 6, 6, 1, 0, 3, 6, 4, 2, 0, 2, 5, 7, 6):
@@ -110,7 +111,7 @@ def worker(name):
             while len(previews) < count:
                 previews.append(bytearray(64 << 20))
             time.sleep(4)
-    if name == "RayRender":
+    if name == "Just One Meme":
         while True:
             update()
             time.sleep(1.28)
@@ -142,11 +143,11 @@ def programs(work, env):
                 start_new_session=True,
             )
             jobs.append(job)
-            for _ in range(len(GROUP) if name == "Rayforge" else 1):
+            for _ in range(len(GROUP) if name == "GNOME Save As" else 1):
                 line = job.stdout.readline()
                 if not line:
                     raise RuntimeError(f"{name} failed to start")
-                task, pid = line.split()
+                task, pid = line.rsplit(maxsplit=1)
                 pids[task] = int(pid)
         yield pids
     finally:
@@ -233,7 +234,7 @@ def check_screen(text, pids, stage):
         raise RuntimeError("Unexpected header or visible host")
     if stage == "x":
         match = re.search(r"Processes: 3 +PIDs:[^\n]*\n\D*?(\d+, \d+, \d+)", text)
-        if not match or "End task  ·  Rayforge" not in text or "y Confirm" not in text:
+        if not match or "End task  ·  GNOME Save As" not in text or "y Confirm" not in text:
             raise RuntimeError("Unexpected confirmation")
         if sorted(map(int, match[1].split(", "))) != sorted(pids[name] for name in GROUP):
             raise RuntimeError("Refusing to signal anything outside the demo group")
@@ -250,14 +251,14 @@ def check_screen(text, pids, stage):
         if not row.strip():
             continue
         task = re.fullmatch(
-            r"[ ▌╰\ueab4\ueab6]+[\uf1b2\uf013] +(\w+) +(\(3\)|\d+) +[ .\d%<~MiBG-]+[┃│]?", row
+            r"[ ▌╰\ueab4\ueab6]+[\uf1b2\uf013] +(\w+(?: \w+)*) +(\(3\)|\d+) +[ .\d%<~MiBG-]+[┃│]?", row
         )
         if not task or task[1] not in pids:
             raise RuntimeError("Unexpected process on screen")
         name, pid = task.groups()
         if pid == "(3)":
             memory = re.search(r"(\d+) MiB *[┃│]?$", row)
-            if name != "Rayforge" or not memory or int(memory[1]) < 1400:
+            if name != "GNOME Save As" or not memory or int(memory[1]) < 1400:
                 raise RuntimeError("Unexpected process group")
         elif int(pid) != pids[name]:
             raise RuntimeError("Unexpected PID")
@@ -266,10 +267,10 @@ def check_screen(text, pids, stage):
         if set(visible) != APPS.keys() - GROUP or "Request sent to 3/3 processes" not in text:
             raise RuntimeError("The group did not exit cleanly")
     elif stage in ("", "v"):
-        if set(visible) != APPS.keys() or (visible[0] == "Rayforge") != bool(stage):
-            raise RuntimeError("VRAM sort must bring Rayforge to the top")
-    elif set(visible[1:4]) != GROUP or visible[0] != "Rayforge" or len(visible) != 8:
-        raise RuntimeError("Expected an expanded Rayforge group")
+        if set(visible) != APPS.keys() or (visible[0] == "GNOME Save As") != bool(stage):
+            raise RuntimeError("VRAM sort must bring GNOME Save As to the top")
+    elif set(visible[1:4]) != GROUP or visible[0] != "GNOME Save As" or len(visible) != 8:
+        raise RuntimeError("Expected an expanded GNOME Save As group")
 
 
 def capture(remote, pids):
@@ -295,7 +296,7 @@ def capture(remote, pids):
             stage = key
             time.sleep(0.2)
             text = remote("get-text").decode()
-        if stage == "y" and "Rayforge" in text:
+        if stage == "y" and "GNOME Save As" in text:
             time.sleep(0.9)
             text = remote("get-text").decode()
             tick = text.splitlines()[0]
@@ -368,7 +369,7 @@ def main():
         return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
-    parser.add_argument("output", type=Path, nargs="?", default=ROOT / "docs/demo.gif")
+    parser.add_argument("output", type=Path, nargs="?", default=ROOT / "docs/gnome-save-as.gif")
     args = parser.parse_args()
     os.sched_setaffinity(0, {max(os.sched_getaffinity(0))})
     os.nice(5)
