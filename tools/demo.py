@@ -33,13 +33,13 @@ APPS = {
     "MossCut": (216, 224, 84),
     "Pinebrush": (96, 112, 44),
     "LoopDeck": (52, 32, 22),
-    "Rayforge": (160, 640, 0),
+    "VRAMpire": (160, 640, 0),
     "DriftNote": (28, 0, 0),
     "ClipNest": (12, 0, 0),
-    "Postbird": (68, 0, 0),
+    "Postwren": (68, 0, 0),
 }
-CHILDREN = {"RayRender": (80, 448, 0), "RayCache": (36, 256, 0)}
-GROUP = {"Rayforge", *CHILDREN}
+CHILDREN = {"BatRender": (80, 448, 0), "BatCache": (36, 256, 0)}
+GROUP = {"VRAMpire", *CHILDREN}
 
 
 def gpu_memory(mib):
@@ -85,7 +85,7 @@ def gpu_memory(mib):
 
 
 def worker(name):
-    if name == "Rayforge":
+    if name == "VRAMpire":
         for child in CHILDREN:
             if os.fork() == 0:
                 name = child
@@ -101,7 +101,7 @@ def worker(name):
     os.close(1)
 
     # Grow and evict a preview cache in short runs. No rendering kernels.
-    if name == "RayCache":
+    if name == "BatCache":
         previews = []
         warmup = (0, 2, 6, 3, 0, 4, 7, 6, 2, 0, 1, 5, 2, 0, 4)
         for count in (*warmup, 6, 6, 6, 6, 1, 0, 3, 6, 4, 2, 0, 2, 5, 7, 6):
@@ -110,7 +110,7 @@ def worker(name):
             while len(previews) < count:
                 previews.append(bytearray(64 << 20))
             time.sleep(4)
-    if name == "RayRender":
+    if name == "BatRender":
         while True:
             update()
             time.sleep(1.28)
@@ -142,7 +142,7 @@ def programs(work, env):
                 start_new_session=True,
             )
             jobs.append(job)
-            for _ in range(len(GROUP) if name == "Rayforge" else 1):
+            for _ in range(len(GROUP) if name == "VRAMpire" else 1):
                 line = job.stdout.readline()
                 if not line:
                     raise RuntimeError(f"{name} failed to start")
@@ -233,7 +233,7 @@ def check_screen(text, pids, stage):
         raise RuntimeError("Unexpected header or visible host")
     if stage == "x":
         match = re.search(r"Processes: 3 +PIDs:[^\n]*\n\D*?(\d+, \d+, \d+)", text)
-        if not match or "End task  ·  Rayforge" not in text or "y Confirm" not in text:
+        if not match or "End task  ·  VRAMpire" not in text or "y Confirm" not in text:
             raise RuntimeError("Unexpected confirmation")
         if sorted(map(int, match[1].split(", "))) != sorted(pids[name] for name in GROUP):
             raise RuntimeError("Refusing to signal anything outside the demo group")
@@ -257,7 +257,7 @@ def check_screen(text, pids, stage):
         name, pid = task.groups()
         if pid == "(3)":
             memory = re.search(r"(\d+) MiB *[┃│]?$", row)
-            if name != "Rayforge" or not memory or int(memory[1]) < 1400:
+            if name != "VRAMpire" or not memory or int(memory[1]) < 1400:
                 raise RuntimeError("Unexpected process group")
         elif int(pid) != pids[name]:
             raise RuntimeError("Unexpected PID")
@@ -266,10 +266,10 @@ def check_screen(text, pids, stage):
         if set(visible) != APPS.keys() - GROUP or "Request sent to 3/3 processes" not in text:
             raise RuntimeError("The group did not exit cleanly")
     elif stage in ("", "v"):
-        if set(visible) != APPS.keys() or (visible[0] == "Rayforge") != bool(stage):
-            raise RuntimeError("VRAM sort must bring Rayforge to the top")
-    elif set(visible[1:4]) != GROUP or visible[0] != "Rayforge" or len(visible) != 8:
-        raise RuntimeError("Expected an expanded Rayforge group")
+        if set(visible) != APPS.keys() or (visible[0] == "VRAMpire") != bool(stage):
+            raise RuntimeError("VRAM sort must bring VRAMpire to the top")
+    elif set(visible[1:4]) != GROUP or visible[0] != "VRAMpire" or len(visible) != 8:
+        raise RuntimeError("Expected an expanded VRAMpire group")
 
 
 def capture(remote, pids):
@@ -295,7 +295,7 @@ def capture(remote, pids):
             stage = key
             time.sleep(0.2)
             text = remote("get-text").decode()
-        if stage == "y" and "Rayforge" in text:
+        if stage == "y" and "VRAMpire" in text:
             time.sleep(0.9)
             text = remote("get-text").decode()
             tick = text.splitlines()[0]

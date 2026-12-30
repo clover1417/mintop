@@ -36,7 +36,7 @@
 | [htop](https://github.com/htop-dev/htop) | Knows how much GPU time each app used. Ask about memory and it changes the subject. |
 | [btop](https://github.com/aristocratos/btop) | Gorgeous. Tells you the card is full, in letters you have to lean in for, and keeps the culprit to itself. The download on its release page can't see your GPU at all. On Windows it's [a different program](https://github.com/aristocratos/btop4win). |
 | [nvtop](https://github.com/Syllo/nvtop) | Knows exactly who did it. Respect. Then you boot Windows, and step one is installing Linux inside Windows. |
-| mintop | Rayforge, 2070 MiB. Press `x`. |
+| mintop | VRAMpire, 2070 MiB. Press `x`. |
 
 I kept asking anyway. htop told me how long everybody had been using the GPU. Lovely. Still full. btop showed me, but in a corner so small I needed to borrow the glasses from my nana to read the monitor, and when I asked who did it, it would rather not get involved.
 
@@ -48,17 +48,21 @@ I got tired of asking, so I wrote my own. It's called mintop, which stands for M
 
 <div align="center">
 
-![Sort by GPU memory, open Rayforge, switch between two GPUs, then ask it to exit and watch two gigabytes come back](docs/demo.gif)
+![Sort by GPU memory, open VRAMpire, switch between two GPUs, then ask it to exit and watch two gigabytes come back](docs/demo.gif)
 
 </div>
 
-*Rayforge isn't a real app. I needed something to catch in the recording.*
+*VRAMpire isn't a real app. I needed something to catch in the recording. The real ones are right below.*
 
 ## What it does
 
 What usually happens is that you spend an hour downloading a model, and then it won't load because something already has 3.9 of your 4 GB. You close the browser, because it's usually the browser, and it's still full. So now you get to go through a few hundred processes and guess.
 
-That's the part I wanted to get rid of. In mintop, VRAM gets a box as big as the CPU's with the numbers written out, and when you press `v` the list is sorted by GPU memory, so whatever has your 3.9 GB is now sitting on the first line. Then you press `x` and it asks that app to exit (after asking you if you're sure). Some apps don't listen, and that's what the capital `X` is for.
+And it really can be anything. When The Last of Us came out on PC, it wanted so much VRAM that [8 GB cards couldn't really run it](https://www.gamespot.com/articles/the-last-of-us-pc-port-deemed-effectively-a-beta-in-new-technical-analysis/1100-6512921/), so the steam reviews went about as well as you'd think. It's a game about a world where everything has run out, so I guess they stayed in character. But at least with a game you know who did it, because you're the one who started it.
+
+It's worse with the stuff you forgot was open. For a while in 2023, leaving discord in the background was enough to [make the VRAM on some NVIDIA cards run slower](https://www.theverge.com/2023/2/3/23585155/nvidia-discord-slowdown-fix-rtx-update), so NVIDIA ended up shipping a fix for somebody else's chat app. My favourite though is the little window GNOME opens when you save a file. It leaked a bit of memory for every preview picture in it, every time it opened, until somebody who kept running out of VRAM [caught it sitting on 5202 MiB](https://gitlab.gnome.org/GNOME/xdg-desktop-portal-gnome/-/issues/118). My whole card has 4 GB. That bug report stayed open for almost two years, which I kind of understand, because who looks at a save window and thinks yep, that's the one?
+
+The guessing is the part I wanted to get rid of. In mintop, VRAM gets a box as big as the CPU's with the numbers written out, and when you press `v` the list is sorted by GPU memory, so whatever has your 3.9 GB is now sitting on the first line. Then you press `x` and it asks that app to exit (after asking you if you're sure). Some apps don't listen, and that's what the capital `X` is for.
 
 It works in the terminal on linux, windows and macOS, and once you press `q` nothing keeps running in the background. On a mac there's a catch though. macOS only gives out the total, so you'll see that the card is full but you still have to guess who did it. Yes, I know what I just said about btop.
 
