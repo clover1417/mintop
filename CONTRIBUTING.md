@@ -62,3 +62,7 @@ python3 tests/guest.py dual target/release/mintop debian-12-nocloud-amd64.qcow2
 `dual` and `many` also switch a CPU off while mintop is running. Add `--frames` to print every screen.
 
 A virtual GPU can't stand in for a real sensor. If your change touches AMD, nvidia, intel, jetson or apple readings, say which hardware you tried it on.
+
+## How a release is made
+
+Raise the version in `Cargo.toml`, build once so `Cargo.lock` follows, and write what changed under the same number in [CHANGELOG.md](CHANGELOG.md). Then tag that commit, for example `v0.1.0`. The tag starts [the release workflow](.github/workflows/release.yml), which runs all the tests again and leaves a draft release with the files it tested. From there [sweethome](https://github.com/clover1417/sweethome/blob/main/RELEASING.md) signs them and brings them to the package managers.

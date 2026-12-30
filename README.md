@@ -68,20 +68,25 @@ It works in the terminal on linux, windows and macOS, and once you press `q` not
 
 The first release isn't out yet, so for now you'll have to [build it from source](CONTRIBUTING.md). Once it's published, the commands below will start working.
 
-If you're on linux, add [sweethome](https://github.com/clover1417/sweethome) first. That's the package repository I keep all my apps in, and you only need to do this once:
+On linux it's one line, and it's the same one for debian, ubuntu, mint, fedora, opensuse, arch and cachyos:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/clover1417/sweethome/main/setup.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/clover1417/sweethome/main/setup.sh | sudo bash -s mintop
 ```
 
-| System | Install |
-| --- | --- |
-| debian, ubuntu, mint | `sudo apt install mintop` |
-| fedora | `sudo dnf install mintop` |
-| opensuse | `sudo zypper install mintop` |
-| arch, cachyos | `sudo pacman -Syu mintop` |
-| macOS | `brew tap clover1417/sweethome https://github.com/clover1417/sweethome`, then `brew install mintop` |
-| windows | Run the installer from the [latest release](https://github.com/clover1417/mintop/releases/latest). With scoop: `scoop bucket add sweethome https://github.com/clover1417/sweethome`, then `scoop install sweethome/mintop` |
+That adds [sweethome](https://github.com/clover1417/sweethome), the package repository I keep all my apps in, and then installs mintop from it. If you already have sweethome because of another app of mine, your usual install command works too.
+
+On a mac, with [homebrew](https://brew.sh):
+
+```sh
+brew tap clover1417/sweethome https://github.com/clover1417/sweethome && brew install mintop
+```
+
+On windows, run the installer from the [latest release](https://github.com/clover1417/mintop/releases/latest). Or if you use [scoop](https://scoop.sh):
+
+```powershell
+scoop bucket add sweethome https://github.com/clover1417/sweethome; scoop install sweethome/mintop
+```
 
 After that, mintop updates together with your other packages. The only exception is the windows installer. It can't update itself, so there you download the new version and run it over the old one.
 
