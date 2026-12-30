@@ -48,7 +48,7 @@ I got tired of asking, so I wrote my own. It's called mintop, which stands for M
 
 <div align="center">
 
-![Sort by GPU memory, open GNOME's save window, switch between two GPUs, then ask it to exit and watch two gigabytes come back](docs/demo.gif)
+![Sort by GPU memory, open GNOME's save window, switch between two GPUs, then ask it to exit and watch two gigabytes come back](docs/gnome-save-as.gif)
 
 </div>
 

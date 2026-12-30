@@ -369,7 +369,7 @@ def main():
         return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
-    parser.add_argument("output", type=Path, nargs="?", default=ROOT / "docs/demo.gif")
+    parser.add_argument("output", type=Path, nargs="?", default=ROOT / "docs/gnome-save-as.gif")
     args = parser.parse_args()
     os.sched_setaffinity(0, {max(os.sched_getaffinity(0))})
     os.nice(5)
