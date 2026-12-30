@@ -1,17 +1,9 @@
 # Security
 
-mintop reads names and command lines of programs, and it can stop them. If that goes wrong, please tell me privately first: open the **Security** tab of this repository and choose **Report a vulnerability**. Only you and I can see it.
+mintop reads the names and command lines of programs, and it can end them. If you find a way to abuse that, please report it privately: **Security** tab, then **Report a vulnerability**.
 
-Say what happened, how to make it happen again, and the output of `mintop --version`. Command lines can hold passwords, so check your screenshots before you send them.
+The worst cases I can think of are mintop ending a program you didn't pick, a program's name or command line taking control of your terminal, and mintop showing or doing something your user account shouldn't be able to.
 
-## What I want to hear about right away
+Include the output of `mintop --version` and the steps. Command lines can hold passwords, so check your screenshots before sending them.
 
-- mintop stops a program other than the one you picked.
-- The name or command line of a program controls your terminal or runs something.
-- mintop shows or does something your user account shouldn't be able to.
-
-A wrong number is a normal [issue](https://github.com/clover1417/mintop/issues). [How each reading works](docs/readings.md) helps you tell which one is wrong.
-
-## Which version gets fixed
-
-The newest one. A fix goes out as a new release, and your package manager brings it to you. I'll credit you in the release notes unless you'd rather not.
+Only the newest release gets fixes. For a wrong number, open a normal [issue](https://github.com/clover1417/mintop/issues). [How each number is measured](docs/readings.md) helps to tell which reading is off.

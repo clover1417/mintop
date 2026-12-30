@@ -58,7 +58,7 @@ jobs:
           exe=mintop
           if [[ "$TARGET" == *windows* ]]; then exe=mintop.exe; fi
           python tools/package.py "$TARGET" "target/$TARGET/release/$exe" --out packages
-      - name: Exercise the portable archive
+      - name: Portable archive
         if: runner.os != 'Windows'
         run: |
           mkdir portable

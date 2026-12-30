@@ -21,7 +21,7 @@ The tests use pretend device files, so they cover hardware you don't have: GPUs,
 
 GitHub runs the same checks on x64 and ARM64 for Linux, Windows and macOS.
 
-## Where things live
+## The source
 
 | Path | What it does |
 | --- | --- |
@@ -41,7 +41,7 @@ GitHub runs the same checks on x64 and ARM64 for Linux, Windows and macOS.
 2. **Never trust a PID on its own.** The system hands them out again. Check the owner, start time and executable before touching a process.
 3. **Watching must stay cheap.** On Linux, GPU use and TCP traffic come from the same walk through a process's open files. Look for a reading that already happens before adding another one.
 
-## Whole machines, without owning them
+## Testing on virtual machines
 
 [tests/guest.py](tests/guest.py) starts Debian 12 in QEMU and uses mintop through its terminal like a person would. It runs as an unprivileged user and only ends a `sleep` process made for the test.
 
@@ -52,7 +52,7 @@ cargo build --release --locked
 python3 tests/guest.py dual target/release/mintop debian-12-nocloud-amd64.qcow2
 ```
 
-| Profile | The machine it pretends to be |
+| Profile | Machine |
 | --- | --- |
 | `single` | One CPU, no GPU, no network card |
 | `dual` | Two processor packages, four CPUs, two GPUs |
