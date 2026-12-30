@@ -42,7 +42,7 @@ I kept asking anyway. htop told me how long everybody had been using the GPU. Lo
 
 And that was btop on a good day, with one normal graphics card. Give it [eight of them](https://github.com/aristocratos/btop/issues/874) and it crashes when the window is too narrow, which seems harsh on the one person who could afford eight. Put an Intel chip next to an NVIDIA card and [the Intel one only shows up for root](https://github.com/aristocratos/btop/issues/1040), like a cat that hides from guests. One AMD chip got its [VRAM up to 138 percent](https://github.com/aristocratos/btop/issues/1880), and btop took one look at the number and died. Honestly, fair. LOL
 
-Don't bring it anything exotic either. Plug in a Moore Threads card from China, and as far as btop knows you've bought a very expensive fan. nvtop is more worldly. It knows MetaX, Enflame and Iluvatar CoreX, which are all real chips and all sound like allergy medicine. mintop has never met a Moore Threads in its life, but on Linux it'll read you the name off the box and put a dash next to everything it doesn't know.
+Don't bring it anything exotic either. Plug in a Moore Threads card from China, and as far as btop knows you've bought a very expensive fan. nvtop does better there and supports MetaX, Enflame and Iluvatar CoreX. mintop can't read a Moore Threads card either. On Linux it shows you the name of the card and a dash for every number it doesn't know.
 
 I got tired of asking, so I wrote my own. It's called mintop, which stands for Mintop Is Not TOP, which is exactly what somebody who just made another top would say, right?
 
@@ -52,21 +52,21 @@ I got tired of asking, so I wrote my own. It's called mintop, which stands for M
 
 </div>
 
-*The villain here is Rayforge. I made it up, because I needed an app that would sit on two gigabytes of video memory, do nothing with them, and not call a lawyer. You probably have a real one open right now.*
+*Rayforge isn't a real app. I made it up so there was something to catch in the recording.*
 
-## Who ate it
+## What it does
 
-You know the evening. The model you spent an hour downloading refuses to load, because something has already eaten 3.9 of your 4 GB. You close the browser, because it's always the browser. Still full. Somewhere in there a program is lying across your graphics card like a cat on a keyboard.
+Say you spend an hour downloading a model, and then it won't load because something already has 3.9 of your 4 GB. You close the browser, because it's usually the browser, and the card is still full. Now you have a list of a few hundred processes in front of you and nothing in it says which one to look at.
 
-In mintop, VRAM gets a box as big as the CPU's, with the numbers written out so you can stop squinting. Press `v` and the greediest app floats to the top of the list. Press `x` and mintop asks it to leave, politely, after checking with you first. For the ones who don't do polite there's a capital `X`.
+In mintop, VRAM gets a box as big as the CPU's, with the numbers written out. Press `v` and the list sorts by GPU memory, so whatever has your 3.9 GB is on the first line. Press `x` on it and mintop asks if you're sure, then asks the app to exit. If the app ignores that, there's a capital `X` which ends it.
 
-It runs in your terminal on Linux, Windows and macOS, and when you press `q` nothing stays behind. On a Mac it can only read the total, so it'll tell you the card is full and it won't tell you who did it. Yes, I just made fun of btop for that. I heard it too.
+It runs in the terminal on Linux, Windows and macOS, and nothing keeps running after you press `q`. On a Mac it can only read the total, so you'll see that the card is full and you'll have to guess who did it. Yes, I know what I just said about btop.
 
 ## Install
 
-The first release isn't out yet, I was busy writing all of the above. Until it's ready you can [build it from source](CONTRIBUTING.md), and the rest of this section is what it'll look like once it is.
+The first release isn't out yet. Until then you can [build it from source](CONTRIBUTING.md), and the commands below will start working once it's published.
 
-On Linux you add [sweethome](https://github.com/clover1417/sweethome) first, and you only do it once. It's the house all my apps live in, so your normal package manager learns the address and keeps them updated like everything else.
+On Linux, add [sweethome](https://github.com/clover1417/sweethome) first. It's the package repository for my apps, and you only add it once:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/clover1417/sweethome/main/setup.sh | sudo bash
@@ -81,48 +81,45 @@ curl -fsSL https://raw.githubusercontent.com/clover1417/sweethome/main/setup.sh 
 | macOS | `brew tap clover1417/sweethome https://github.com/clover1417/sweethome`, then `brew install mintop` |
 | Windows | Run the installer from the [latest release](https://github.com/clover1417/mintop/releases/latest). With Scoop: `scoop bucket add sweethome https://github.com/clover1417/sweethome`, then `scoop install sweethome/mintop` |
 
-After that you can forget about it. mintop updates together with everything else on your computer, whenever you do that, no judgement. The one exception is the Windows installer, which doesn't know how to update itself, so you run the new one over the old one.
+After that, mintop updates together with your other packages. The Windows installer is the exception. It can't update itself, so you download the new one and run it over the old one.
 
-Maybe your distro isn't in the table. Maybe it's a Raspberry Pi with 32-bit ARM, or a work machine where you're not allowed to install anything and you're reading this with one eye on the door. The [latest release](https://github.com/clover1417/mintop/releases/latest) has a `.tar.gz` you can unpack and run.
+If your distro isn't in the table, or you can't install packages on that machine, the [latest release](https://github.com/clover1417/mintop/releases/latest) has a `.tar.gz` you can unpack and run. There's one for 32-bit ARM too, for older Raspberry Pis.
 
 ## The five keys you need
 
-There are a lot more keys than this. I got carried away. But if you only came here to catch somebody sitting on your VRAM, these five will do it, and you can learn the rest on a slow day.
+There are a lot more keys than this, I got a bit carried away, but these are enough to find what's filling your VRAM:
 
 | Key | What happens |
 | --- | --- |
-| `v` | The apps eating the most GPU memory go to the top |
+| `v` | Sort the apps by GPU memory |
 | `Enter` | Open an app to see its processes, or a process to see its details |
-| `[` `]` | Switch GPU, if you're the kind of person who has two |
-| `Space` | Freeze everything, because the line you want to read always jumps the moment you find it |
+| `[` `]` | Switch GPU |
+| `Space` | Freeze the screen, so the line you're reading stops moving |
 | `x` | Ask the selected app to exit |
 
-`?` shows the others, next to a very large logo. I'm not sorry about the logo. Every key and mouse action is written down properly in the [usage guide](docs/usage.md).
+`?` shows the rest, and the [usage guide](docs/usage.md) covers every key and mouse action.
 
-And if you don't want an interface at all, `mintop --once` waits a second, prints one plain text report and leaves. Good for scripts, and for pasting into a chat when somebody asks what your machine is doing.
+If you don't need the interface, `mintop --once` waits a second, prints a plain text report and exits. That one is for scripts, or for pasting into a chat when somebody asks what your machine is doing.
 
 ## Why some numbers are a dash
 
-Sometimes the driver just won't say. You ask how much of the GPU this app is using, and it looks at you like a teenager who's been asked how school was. Every monitor has to put something on the screen at that point, and the tempting thing to put there is a zero, because a zero looks nice and tidy in a column.
+Sometimes the driver doesn't say how much of the GPU an app is using. It would be easy to print a zero there, and for a while the column would look very tidy. But a zero is also what you get from an app that isn't using the GPU at all, so you'd skip it and go looking somewhere else. If mintop couldn't get a number, it shows a dash.
 
-The trouble is that a zero also looks exactly like an app that isn't touching your GPU. So you cross it off the list, and you go and bother somebody innocent. mintop puts a dash there. A dash means I asked, and nobody told me.
+Memory works the same way. When a laptop chip borrows some of your RAM, mintop counts it as RAM and doesn't add it to the VRAM. When two processes share a piece of memory, counting all of it for both would be wrong, and on Linux mintop can usually split it between them. If it can't, the number is an estimate and gets a `~` in front.
 
-Memory gets the same treatment. When a laptop chip borrows some of your RAM, that's still RAM, and it never gets added to your VRAM to make the number look more impressive. When two processes share the same memory, they shouldn't both be handed the full bill, and on Linux mintop can usually split it fairly. When it can't, it settles for a rougher number and puts a `~` in front, so you know to squint at that one a little.
-
-[How each number is measured](docs/readings.md) goes through all of them, one at a time, for people who read the back of the cereal box.
+[How each number is measured](docs/readings.md) goes through all of them one at a time.
 
 ## What it can't do
 
-You already know about the Mac. Here's the rest, so you don't have to find it out at two in the morning:
-
-- Network traffic for each process only works on Linux, and it only counts TCP. A connection that opens and closes between two readings slips past without being seen.
-- On old Linux kernels without `pidfd_open`, such as the one in stock JetPack 4, mintop will watch a process but refuses to end it. Without that call there's no safe way to be sure it's still the same process, and I'd rather disappoint you than close the wrong thing.
-- It needs at least 58 columns and 15 rows. Below that there's nowhere left to put the boxes.
+- macOS only gives the total GPU memory, nothing per app.
+- Network traffic for each process only works on Linux, and it only counts TCP. A connection that opens and closes between two readings is missed.
+- On old Linux kernels without `pidfd_open`, such as the one in stock JetPack 4, mintop shows processes but refuses to end them. Without that call I can't be sure it's still the same process, and closing the wrong one is worse than closing none.
+- It needs at least 58 columns and 15 rows.
 
 ## Contributing
 
-If something looks wrong on your machine, I'd love to hear about it, especially if your hardware is strange. [CONTRIBUTING.md](CONTRIBUTING.md) takes you from a clean machine to a passing test run, including the virtual machines that pretend to have hardware you don't own, which is a much cheaper way to get a second graphics card.
+If something looks wrong on your machine, please tell me, especially if your hardware is unusual. I can only test on what I have. [CONTRIBUTING.md](CONTRIBUTING.md) takes you from a clean machine to a passing test run, including the virtual machines with pretend graphics cards that cover some of the rest.
 
 ## License
 
-[MIT](LICENSE), so do what you like with it, just keep the license text in there. The libraries inside keep their own licenses, and every download lists them in `THIRD-PARTY.txt`.
+[MIT](LICENSE). The libraries inside keep their own licenses, and every download lists them in `THIRD-PARTY.txt`.
