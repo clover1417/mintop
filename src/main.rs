@@ -1,5 +1,7 @@
 mod actions;
 mod app;
+mod btop;
+mod config;
 mod gpu;
 mod history;
 #[cfg(target_os = "macos")]
@@ -9,9 +11,13 @@ mod model;
 mod monitor;
 #[cfg(windows)]
 mod pdh;
+mod presets;
+#[cfg(unix)]
+mod probe;
 mod tasks;
 #[cfg(target_os = "linux")]
 mod tcp;
+mod theme;
 mod ui;
 
 use app::App;
@@ -21,8 +27,8 @@ use ratatui::{
     backend::CrosstermBackend,
     crossterm::{
         event::{
-            self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste,
-            EnableMouseCapture, Event, MouseEventKind,
+            DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
+            Event, MouseEventKind,
         },
         execute,
         terminal::{EnterAlternateScreen, enable_raw_mode},
@@ -67,6 +73,12 @@ impl Write for Output {
     }
 }
 
+enum Input {
+    Event(Event),
+    #[cfg(unix)]
+    Colors(theme::TerminalColors),
+}
+
 fn run(terminal: &mut Terminal<CrosstermBackend<Output>>, ui: &mut ui::Ui) -> io::Result<()> {
     let quit = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&quit);
@@ -89,12 +101,25 @@ fn run(terminal: &mut Terminal<CrosstermBackend<Output>>, ui: &mut ui::Ui) -> io
             }
         }
     });
+    #[cfg(unix)]
+    let mut probe = probe::Probe::ask();
+    #[cfg(unix)]
+    let colors = &probe.colors;
+    #[cfg(not(unix))]
+    let colors = &theme::TerminalColors::default();
+    app.appearance = config::Appearance::load(colors);
+    app.message.clone_from(&app.appearance.warning);
     // Crossterm 0.29 can retry a PTY EOF inside read indefinitely. Keep the
     // control loop independent so it can still handle hangup and termination.
     let (input, events) = mpsc::sync_channel(1);
     thread::spawn(move || {
+        #[cfg(unix)]
+        probe.finish();
         loop {
-            let ev = event::read();
+            #[cfg(unix)]
+            let ev = probe.read();
+            #[cfg(not(unix))]
+            let ev = ratatui::crossterm::event::read().map(Input::Event);
             let failed = ev.is_err();
             if input.send(ev).is_err() || failed {
                 return;
@@ -119,7 +144,13 @@ fn run(terminal: &mut Terminal<CrosstermBackend<Output>>, ui: &mut ui::Ui) -> io
             dirty = false;
         }
         let ev = match events.recv_timeout(Duration::from_millis(80)) {
-            Ok(event) => event?,
+            Ok(Ok(Input::Event(ev))) => ev,
+            #[cfg(unix)]
+            Ok(Ok(Input::Colors(colors))) => {
+                dirty |= app.appearance.update_colors(&colors);
+                continue;
+            }
+            Ok(Err(e)) => return Err(e),
             Err(mpsc::RecvTimeoutError::Timeout) => continue,
             Err(mpsc::RecvTimeoutError::Disconnected) => {
                 return Err(io::Error::other("input thread exited"));
@@ -196,7 +227,7 @@ fn main() -> ExitCode {
         }
         [arg] if arg == "--help" || arg == "-h" => writeln!(
             io::stdout().lock(),
-            "{}\n\nmintop [--once]\n  --once     Print one reading after a one-second warm-up\n\n1 Tasks   2 System   3 GPU   [ ] Change GPU   / Find   ? Help   q Quit",
+            "{}\n\nmintop [--once]\n  --once     Print one reading after a one-second warm-up\n\n1 Tasks  2 System  3 GPU  [ ] Change GPU  / Find  t Themes (b Transparent background)  ? Help  q Quit",
             ui::LOGO.join("\n")
         ),
         [arg] if arg == "--version" || arg == "-V" => {

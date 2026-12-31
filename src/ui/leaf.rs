@@ -1,4 +1,4 @@
-use super::blend;
+use super::plots::pixel;
 use ratatui::style::Color;
 
 const MASK: &[&[u8; 44]] = &[
@@ -55,13 +55,9 @@ const MASK: &[&[u8; 44]] = &[
 ];
 
 pub(super) fn raster(ink: Color, base: Color) -> (usize, usize, Vec<u8>) {
-    let colors = [0., 0.25, 0.5, 0.75, 1.].map(|amount| {
-        let Color::Rgb(r, g, b) = blend(base, ink, amount) else {
-            unreachable!("leaf colors come from the RGB palette")
-        };
-        [r, g, b]
-    });
-    let mut pixels = Vec::with_capacity(MASK.len() * MASK[0].len() * 3);
+    let colors = [0., 0.25, 0.5, 0.75, 1.].map(|amount| pixel(base, ink, amount));
+    let stride = if base == Color::Reset { 4 } else { 3 };
+    let mut pixels = Vec::with_capacity(MASK.len() * MASK[0].len() * stride);
     for row in MASK {
         for pixel in *row {
             pixels.extend_from_slice(
@@ -72,7 +68,7 @@ pub(super) fn raster(ink: Color, base: Color) -> (usize, usize, Vec<u8>) {
                     b'+' => 3,
                     b'#' => 4,
                     _ => unreachable!(),
-                }],
+                }][..stride],
             );
         }
     }

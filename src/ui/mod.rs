@@ -11,7 +11,9 @@ use crate::{
     app::{Action, App, Page, View, devices, selected},
     history::{Metric, fraction},
     model::Snapshot,
+    presets::MINT,
     tasks::{Field, Table},
+    theme::{Theme, blend},
 };
 use plots::{Graphic, Plot, Plots};
 use ratatui::{
@@ -34,30 +36,6 @@ pub const LOGO: [&str; 5] = [
 ];
 
 const CONTENT_TOP: u16 = 2;
-const BG: Color = Color::Rgb(0x10, 0x16, 0x20);
-const PANEL: Color = Color::Rgb(0x17, 0x22, 0x32);
-const BAND: Color = Color::Rgb(0x24, 0x33, 0x4a);
-const ALT: Color = Color::Rgb(0x14, 0x1d, 0x2b);
-const FOCUS: Color = Color::Rgb(0x24, 0x45, 0x4a);
-const GRID: Color = Color::Rgb(0x3b, 0x53, 0x6d);
-const MINT: Color = Color::Rgb(0x78, 0xe2, 0xcf);
-const ICE: Color = Color::Rgb(0xae, 0xd7, 0xff);
-const LILAC: Color = Color::Rgb(0xcb, 0xba, 0xff);
-const GOLD: Color = Color::Rgb(0xff, 0xdf, 0xa1);
-const PEACH: Color = Color::Rgb(0xff, 0xb7, 0x98);
-const ROSE: Color = Color::Rgb(0xff, 0x98, 0xac);
-const TEXT: Color = Color::Rgb(0xea, 0xf2, 0xff);
-const SOFT: Color = Color::Rgb(0xa6, 0xbb, 0xd3);
-const DIM: Color = Color::Rgb(0x6a, 0x83, 0x9e);
-
-fn blend(a: Color, b: Color, t: f64) -> Color {
-    let (Color::Rgb(ar, ag, ab), Color::Rgb(br, bg, bb)) = (a, b) else {
-        return b;
-    };
-    let strength = (t * 100.).round() as i32;
-    let mix = |a: u8, b: u8| (a as i32 + (b as i32 - a as i32) * strength / 100) as u8;
-    Color::Rgb(mix(ar, br), mix(ag, bg), mix(ab, bb))
-}
 fn width(s: &str) -> u16 {
     s.width().min(u16::MAX as usize) as u16
 }
@@ -123,10 +101,13 @@ pub struct Ui {
     host: String,
     nerd: bool,
     plots: Plots,
+    no_color: bool,
 }
 
 struct Canvas<'a> {
     b: &'a mut Buffer,
+    theme: Theme,
+    transparent: bool,
     rect: Rect,
     nerd: bool,
     hits: Vec<(Rect, Action)>,
@@ -135,6 +116,13 @@ struct Canvas<'a> {
     overlay: bool,
 }
 impl Canvas<'_> {
+    fn surface(&self, color: Color) -> Color {
+        if self.transparent {
+            Color::Reset
+        } else {
+            color
+        }
+    }
     fn put(&mut self, x: u16, y: u16, w: u16, s: &str, style: impl Into<Style>) {
         if w == 0 || x >= self.rect.width || y >= self.rect.height {
             return;
@@ -163,12 +151,16 @@ impl Canvas<'_> {
         if self.nerd { nerd } else { plain }
     }
     fn leaf(&mut self, x: u16, y: u16, ink: Color) {
-        self.put(x, y, 1, self.icon(MARK, PLAIN_MARK), ink);
+        if self.raster && self.transparent {
+            self.b[(x, y)].set_char(' ');
+        } else {
+            self.put(x, y, 1, self.icon(MARK, PLAIN_MARK), ink);
+        }
         if self.raster {
             self.plots.push(Graphic::Leaf {
                 area: Rect::new(x, y, 2, 1),
                 ink,
-                base: self.b[(x, y)].bg,
+                base: self.surface(self.b[(x, y)].bg),
             });
         }
     }
@@ -179,7 +171,7 @@ impl Canvas<'_> {
         if self.raster && !self.overlay {
             self.plots.push(Graphic::Chart(Box::new(plot)));
         } else {
-            plot.blocks(self.b);
+            plot.blocks(self.b, &self.theme);
         }
     }
 }
@@ -191,6 +183,7 @@ impl Ui {
             nerd,
             host: sysinfo::System::host_name().unwrap_or_default(),
             plots: Plots::detect(),
+            no_color: env::var_os("NO_COLOR").is_some(),
         }
     }
     pub fn flush(&mut self) -> io::Result<()> {
@@ -204,23 +197,30 @@ impl Ui {
     pub fn draw(&mut self, f: &mut Frame, app: &mut App) {
         let rect = f.area();
         let (w, h) = (rect.width, rect.height);
+        let theme = if self.no_color {
+            MINT
+        } else {
+            app.appearance.active
+        };
         let mut c = Canvas {
+            theme,
+            transparent: !self.no_color && app.appearance.transparent,
             b: f.buffer_mut(),
             rect,
             nerd: self.nerd,
             hits: Vec::new(),
             plots: Vec::new(),
             raster: self.plots.enabled,
-            overlay: app.overlay(),
+            overlay: app.overlay() && !app.appearance.open(),
         };
-        c.fill(rect, BG);
+        c.fill(rect, c.surface(theme.background));
         app.compact = w < 58 || h < 15;
         if app.compact {
             app.confirm = None;
-            c.put(0, 0, w, "mintop · resize to at least 58 × 15", GOLD);
+            c.put(0, 0, w, "mintop · resize to at least 58 × 15", theme.vram);
         } else if app.view().clock.is_empty() {
             let end = c.brand();
-            c.put(end + 3, 0, w - end - 3, "Reading sensors…", MINT);
+            c.put(end + 3, 0, w - end - 3, "Reading sensors…", theme.accent);
         } else {
             c.header(app, &self.host);
             let top = CONTENT_TOP;
@@ -240,16 +240,18 @@ impl Ui {
                 );
             }
             c.footer(app);
-            if c.overlay {
+            if app.appearance.open() {
+                c.picker(&app.appearance);
+            } else if c.overlay {
                 c.dialog(app);
             }
         }
-        if env::var_os("NO_COLOR").is_some() {
+        if self.no_color {
             for cell in &mut c.b.content {
-                if cell.fg == GRID && cell.symbol() == "▮" {
+                if cell.fg == theme.line && cell.symbol() == "▮" {
                     cell.set_char('·');
                 }
-                if cell.bg == FOCUS || cell.bg == MINT {
+                if cell.bg == theme.selected || cell.bg == theme.accent {
                     cell.set_style(Style::new().reversed());
                 }
                 cell.set_fg(Color::Reset).set_bg(Color::Reset);

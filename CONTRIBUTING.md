@@ -34,6 +34,24 @@ GitHub runs the same checks on x64 and ARM64 for linux, windows and macOS.
 | `src/actions.rs` | Ends a process, after checking it is still the same one |
 | `src/app.rs` | Pages, keys and what is selected |
 | `src/ui/` | Everything drawn on screen, including the leaf |
+| `src/presets.rs` | Every theme and its colors |
+| `src/theme.rs` | Keeps text readable and works out the see-through colors |
+| `src/probe.rs` | Asks the terminal which colors it has |
+| `src/config.rs` | Remembers the theme you picked |
+| `src/btop.rs` | Reads btop's theme files |
+
+To add a theme, copy a block in `src/presets.rs`, give it a name and change the colors. Let one color lead and keep the rest quiet, because a theme with a different color in every column looks like all the others. The tests check that everything stays readable on it.
+
+## The recordings
+
+Both recordings in the README come from [tools/demo.py](tools/demo.py). It opens the real mintop in a hidden kitty window and presses the keys itself, so when the screen changes you run it again:
+
+```sh
+python3 tools/demo.py target/release/mintop
+python3 tools/demo.py target/release/mintop --recording themes
+```
+
+The wallpaper in the second one is `wall2.png` from [hyprland](https://github.com/hyprwm/Hyprland), copyright vaxerski, under its [BSD 3-Clause license](https://github.com/hyprwm/Hyprland/blob/main/LICENSE). `--wallpaper` takes another picture.
 
 ## Three rules worth knowing first
 
@@ -65,4 +83,4 @@ A virtual GPU can't stand in for a real sensor. If your change touches AMD, nvid
 
 ## How a release is made
 
-Raise the version in `Cargo.toml`, build once so `Cargo.lock` follows, and write what changed under the same number in [CHANGELOG.md](CHANGELOG.md). Then tag that commit, for example `v0.1.0`. The tag starts [the release workflow](.github/workflows/release.yml), which runs all the tests again and leaves a draft release with the files it tested. From there [sweethome](https://github.com/clover1417/sweethome/blob/main/RELEASING.md) signs them and brings them to the package managers.
+Raise the version in `Cargo.toml`, build once so `Cargo.lock` follows, and write what changed under the same number in [CHANGELOG.md](CHANGELOG.md). Then tag that commit, for example `v0.2.0`. The tag starts [the release workflow](.github/workflows/release.yml), which runs all the tests again and leaves a draft release with the files it tested. From there [sweethome](https://github.com/clover1417/sweethome/blob/main/RELEASING.md) signs them and brings them to the package managers.

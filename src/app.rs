@@ -1,5 +1,6 @@
 use crate::{
     actions,
+    config::Appearance,
     gpu::Gpu as Adapter,
     history::History,
     model::{Process, Snapshot},
@@ -27,6 +28,8 @@ pub enum Action {
     Sort(Field),
     Row(usize),
     Key(char),
+    Theme(usize),
+    Background,
 }
 
 #[derive(Default, Clone)]
@@ -55,6 +58,7 @@ pub struct App {
     pub height: usize,
     pub filtering: bool,
     pub help: bool,
+    pub appearance: Appearance,
     pub inspect: Option<Process>,
     pub confirm: Option<Confirm>,
     pub message: String,
@@ -78,7 +82,7 @@ impl App {
         self.frozen.as_ref().unwrap_or(&self.live)
     }
     pub fn overlay(&self) -> bool {
-        self.help || self.inspect.is_some() || self.confirm.is_some()
+        self.appearance.open() || self.help || self.inspect.is_some() || self.confirm.is_some()
     }
     pub fn update(&mut self, s: Snapshot) {
         let first_gpu = self.live.s.gpus.is_empty() && !s.gpus.is_empty();
@@ -241,6 +245,7 @@ impl App {
             }
             '3' => self.go(Gpu),
             '?' => self.help = true,
+            't' => self.appearance.begin(),
             ' ' if !self.live.clock.is_empty() => {
                 if self.frozen.take().is_none() {
                     self.frozen = Some(self.live.clone())
@@ -267,6 +272,8 @@ impl App {
     }
     fn action(&mut self, a: Action) -> bool {
         match a {
+            Action::Theme(i) => self.appearance.preview(i),
+            Action::Background => self.appearance.cycle(),
             Action::Page(Gpu) => return self.command('3'),
             Action::Page(p) => self.go(p),
             Action::Key(c) => return self.command(c),
@@ -326,8 +333,27 @@ impl App {
                     || k.kind == KeyEventKind::Repeat && matches!(k.code, Delete | Char('x' | 'X'))
                 {
                     return false;
+                } else if self.appearance.open() {
+                    match k.code {
+                        Up | Char('k') => self.appearance.step(-1),
+                        Down | Char('j') => self.appearance.step(1),
+                        Home => self.appearance.preview(0),
+                        End => self.appearance.preview(usize::MAX),
+                        Char('b') => self.appearance.cycle(),
+                        Esc => self.appearance.cancel(),
+                        Enter => {
+                            if let Err(e) = self.appearance.keep() {
+                                self.message = format!("Cannot save config.toml: {e}");
+                            }
+                        }
+                        _ => {}
+                    }
+                    return false;
                 } else if self.help {
                     self.help = false;
+                    if k.code == Char('t') {
+                        self.appearance.begin();
+                    }
                 } else if self.inspect.is_some() {
                     match k.code {
                         Char(c @ ('x' | 'X')) => self.ask(c == 'X'),
@@ -378,8 +404,14 @@ impl App {
                 }
             }
             Event::Paste(text) if self.filtering => self.add_query(&text),
-            Event::Mouse(m) if !self.overlay() && !self.filtering && !self.compact => {
+            Event::Mouse(m)
+                if (!self.overlay() || self.appearance.open())
+                    && !self.filtering
+                    && !self.compact =>
+            {
                 match m.kind {
+                    MouseEventKind::ScrollUp if self.appearance.open() => self.appearance.step(-1),
+                    MouseEventKind::ScrollDown if self.appearance.open() => self.appearance.step(1),
                     MouseEventKind::ScrollUp => self.step(-3),
                     MouseEventKind::ScrollDown => self.step(3),
                     MouseEventKind::Down(MouseButton::Left) => {

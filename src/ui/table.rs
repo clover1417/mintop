@@ -32,14 +32,15 @@ fn columns(w: u16, sort: Field, devs: &[Gpu]) -> Vec<(Field, u16)> {
     fields
 }
 
-fn tint(field: Field) -> Color {
+fn tint(theme: &Theme, field: Field, vram: Color) -> Color {
     match field {
-        Cpu | Read | Write => ICE,
-        Ram | Shared => LILAC,
-        GpuLoad | Tcp => MINT,
-        Vram => GOLD,
-        Name => TEXT,
-        Pid => SOFT,
+        Cpu | Read | Write => theme.reading(theme.cpu),
+        Ram | Shared => theme.reading(theme.memory),
+        GpuLoad => theme.reading(theme.accent),
+        Tcp => theme.reading(theme.download),
+        Vram => vram,
+        Name => theme.text,
+        Pid => theme.quiet,
     }
 }
 fn cell(row: &Row, key: Field) -> String {
@@ -63,56 +64,58 @@ fn cell(row: &Row, key: Field) -> String {
 
 const FALLBACK: &str = "\u{f1b2}";
 
-pub(super) fn app_icon(name: &str) -> (&'static str, Color) {
+pub(super) fn app_icon(theme: &Theme, name: &str) -> (&'static str, Color) {
     let lower = name.to_ascii_lowercase();
     match lower.trim_end_matches(".exe") {
-        "mintop" => (MARK, MINT),
-        "chatgpt" | "codex" | "codex-cli" | "codex-code-mode-host" => ("\u{ec81}", MINT),
-        "claude" | "claude-desktop" => ("\u{ec82}", PEACH),
+        "mintop" => (MARK, theme.accent),
+        "chatgpt" | "codex" | "codex-cli" | "codex-code-mode-host" => ("\u{ec81}", theme.accent),
+        "claude" | "claude-desktop" => ("\u{ec82}", theme.icon_accent),
         "chrome"
         | "google-chrome"
         | "chromium"
         | "chrome_crashpad_handler"
         | "msedge"
-        | "safari" => ("\u{f268}", ICE),
-        "firefox" | "firefox-bin" => ("\u{f269}", PEACH),
-        "kitty" | "kitten" => ("\u{f489}", GOLD),
-        "fish" => ("\u{ee41}", MINT),
+        | "safari" => ("\u{f268}", theme.cpu),
+        "firefox" | "firefox-bin" => ("\u{f269}", theme.icon_accent),
+        "kitty" | "kitten" => ("\u{f489}", theme.vram),
+        "fish" => ("\u{ee41}", theme.accent),
         "zsh" | "bash" | "sh" | "tmux" | "wezterm-gui" | "alacritty" | "terminal"
-        | "windowsterminal" | "cmd" | "powershell" | "pwsh" => ("\u{f489}", ICE),
-        "vim" | "nvim" => ("\u{e7c5}", MINT),
-        "code" | "code-insiders" | "agy" | "xcode" => ("\u{f0a1e}", ICE),
-        "node" | "node_repl" | "npm" | "bun" => ("\u{e719}", MINT),
-        "rustc" | "cargo" | "rust-analyzer" => ("\u{f1617}", PEACH),
-        "go" | "gopls" => ("\u{e627}", ICE),
-        "qs" | "quickshell" => ("\u{f003b}", ICE),
-        "mpv" | "mpvpaper" | "vlc" | "ffmpeg" => ("\u{f008}", LILAC),
-        "discord" | "discordcanary" => ("\u{f1ff}", LILAC),
-        "spotify" => ("\u{f1bc}", MINT),
-        "steam" | "steamwebhelper" => ("\u{f1b6}", ICE),
-        "warp-svc" => ("\u{e792}", PEACH),
-        "rclone" | "syncthing" => ("\u{f063f}", ICE),
+        | "windowsterminal" | "cmd" | "powershell" | "pwsh" => ("\u{f489}", theme.cpu),
+        "vim" | "nvim" => ("\u{e7c5}", theme.accent),
+        "code" | "code-insiders" | "agy" | "xcode" => ("\u{f0a1e}", theme.cpu),
+        "node" | "node_repl" | "npm" | "bun" => ("\u{e719}", theme.accent),
+        "rustc" | "cargo" | "rust-analyzer" => ("\u{f1617}", theme.icon_accent),
+        "go" | "gopls" => ("\u{e627}", theme.cpu),
+        "qs" | "quickshell" => ("\u{f003b}", theme.cpu),
+        "mpv" | "mpvpaper" | "vlc" | "ffmpeg" => ("\u{f008}", theme.memory),
+        "discord" | "discordcanary" => ("\u{f1ff}", theme.memory),
+        "spotify" => ("\u{f1bc}", theme.accent),
+        "steam" | "steamwebhelper" => ("\u{f1b6}", theme.cpu),
+        "warp-svc" => ("\u{e792}", theme.icon_accent),
+        "rclone" | "syncthing" => ("\u{f063f}", theme.cpu),
         "pipewire" | "wireplumber" | "pipewire-pulse" | "pulseaudio" | "coreaudiod" => {
-            ("\u{f025}", ROSE)
+            ("\u{f025}", theme.danger)
         }
-        "fcitx5" | "ibus-daemon" => ("\u{f030c}", LILAC),
+        "fcitx5" | "ibus-daemon" => ("\u{f030c}", theme.memory),
         "networkmanager" | "tailscaled" | "tailremote" | "iwd" | "wpa_supplicant" => {
-            ("\u{f06f3}", MINT)
+            ("\u{f06f3}", theme.download)
         }
-        "dolphin" | "thunar" | "nautilus" | "yazi" | "finder" | "explorer" => ("\u{f07b}", GOLD),
-        "kwin_wayland" | "xwayland" | "xorg" | "windowserver" | "dwm" => ("\u{f0a07}", ICE),
-        "btop" | "htop" | "ananicy-cpp" => ("\u{f469}", MINT),
-        "svchost" | "services" | "launchd" => ("\u{f013}", SOFT),
-        n if n.starts_with("nvidia") => ("\u{f0fb2}", MINT),
-        n if n.starts_with("python") || n.starts_with("fastmcp") => ("\u{e73c}", GOLD),
-        n if n.starts_with("systemd") => ("\u{f17c}", ICE),
-        n if n.starts_with("docker") || n.starts_with("containerd") => ("\u{f21f}", ICE),
-        n if n.starts_with("hypr") => ("\u{f359}", ICE),
-        n if n.starts_with("bluetooth") => ("\u{f293}", ICE),
-        n if n.starts_with("dbus") => ("\u{f0328}", LILAC),
-        n if n.starts_with("xdg-") => ("\u{f08c6}", ICE),
-        n if n.ends_with('d') || n.ends_with("-daemon") => ("\u{f013}", SOFT),
-        _ => (FALLBACK, SOFT),
+        "dolphin" | "thunar" | "nautilus" | "yazi" | "finder" | "explorer" => {
+            ("\u{f07b}", theme.vram)
+        }
+        "kwin_wayland" | "xwayland" | "xorg" | "windowserver" | "dwm" => ("\u{f0a07}", theme.cpu),
+        "btop" | "htop" | "ananicy-cpp" => ("\u{f469}", theme.accent),
+        "svchost" | "services" | "launchd" => ("\u{f013}", theme.quiet),
+        n if n.starts_with("nvidia") => ("\u{f0fb2}", theme.accent),
+        n if n.starts_with("python") || n.starts_with("fastmcp") => ("\u{e73c}", theme.vram),
+        n if n.starts_with("systemd") => ("\u{f17c}", theme.cpu),
+        n if n.starts_with("docker") || n.starts_with("containerd") => ("\u{f21f}", theme.cpu),
+        n if n.starts_with("hypr") => ("\u{f359}", theme.cpu),
+        n if n.starts_with("bluetooth") => ("\u{f293}", theme.cpu),
+        n if n.starts_with("dbus") => ("\u{f0328}", theme.memory),
+        n if n.starts_with("xdg-") => ("\u{f08c6}", theme.cpu),
+        n if n.ends_with('d') || n.ends_with("-daemon") => ("\u{f013}", theme.quiet),
+        _ => (FALLBACK, theme.quiet),
     }
 }
 
@@ -129,22 +132,27 @@ impl Canvas<'_> {
         } else {
             self.icon("\u{eab6}", "▸")
         };
-        self.put(x, r.y, 1, marker, SOFT);
+        self.put(x, r.y, 1, marker, self.theme.quiet);
         x += 2;
         if self.nerd && r.right().saturating_sub(x) >= 10 {
-            let mut icon = app_icon(&row.title);
+            let mut icon = app_icon(&self.theme, &row.title);
             if icon.0 == FALLBACK
                 && let Some(exe) = view.s.processes[row.members[0]]
                     .exe
                     .file_name()
                     .and_then(|s| s.to_str())
             {
-                icon = app_icon(exe);
+                icon = app_icon(&self.theme, exe);
             }
             if icon.0 == MARK {
                 self.leaf(x, r.y, icon.1);
             } else {
-                self.put(x, r.y, 1, icon.0, icon.1);
+                let ink = if self.theme.multicolor {
+                    icon.1
+                } else {
+                    self.theme.icon_accent
+                };
+                self.put(x, r.y, 1, icon.0, ink);
             }
             x += 3;
         }
@@ -161,9 +169,9 @@ impl Canvas<'_> {
             space,
             &name,
             if focus {
-                Style::new().fg(GOLD).bold()
+                Style::new().fg(self.theme.selected_text).bold()
             } else {
-                Style::new().fg(TEXT)
+                Style::new().fg(self.theme.text)
             },
         );
         self.put(
@@ -171,7 +179,7 @@ impl Canvas<'_> {
             r.y,
             space.saturating_sub(width(&name)),
             &count,
-            SOFT,
+            self.theme.quiet,
         );
     }
 
@@ -203,11 +211,11 @@ impl Canvas<'_> {
         let pos = if n == 0 { 0 } else { table.cursor + 1 };
         let index = format!("{pos} / {n}");
         let mut right = r.right() - 1 - width(&index);
-        self.put(right, r.y, width(&index), &index, SOFT);
+        self.put(right, r.y, width(&index), &index, self.theme.quiet);
         if self.rect.width >= 64 {
             let axis = self.icon("\u{f012a}  60s · 0 to 100%", "60s · 0 to 100%");
             right -= width(axis) + 3;
-            self.put(right, r.y, width(axis), axis, SOFT);
+            self.put(right, r.y, width(axis), axis, self.theme.quiet);
         }
         let left = r.x + 1;
         self.put(
@@ -215,10 +223,15 @@ impl Canvas<'_> {
             r.y,
             right.saturating_sub(left + 2),
             &title,
-            Style::new().fg(GOLD).bold(),
+            Style::new().fg(self.theme.highlight()).bold(),
         );
         let start = left + width(&title) + 2;
-        self.rule(start, r.y, right.saturating_sub(start + 2), BG);
+        self.rule(
+            start,
+            r.y,
+            right.saturating_sub(start + 2),
+            self.surface(self.theme.background),
+        );
     }
 
     pub(super) fn table(
@@ -231,13 +244,17 @@ impl Canvas<'_> {
     ) {
         let gpus = devices(&view.s, page, device);
         let cols = columns(r.width - 2, table.sort, gpus);
+        let vram = self.theme.vram_text(self.transparent);
         table.visible = r.height.saturating_sub(2).into();
         table.follow();
         let adapter = (page == Page::Gpu && view.s.gpus.len() > 1 && !device.is_empty())
             .then(|| (selected(&view.s, device) + 1, view.s.gpus.len()));
         self.caption(r, page, table, adapter);
         let mut y = r.y + 1;
-        self.fill(Rect::new(r.x, y, r.width, 1), BAND);
+        self.fill(
+            Rect::new(r.x, y, r.width, 1),
+            self.surface(self.theme.header),
+        );
         let mut x = r.x + 1;
         for &(key, w) in &cols {
             let mut label = match key {
@@ -254,7 +271,13 @@ impl Canvas<'_> {
                 _ => key.label(),
             }
             .to_string();
-            let mut style = Style::new().fg(tint(key));
+            let mut style = Style::new().fg(tint(&self.theme, key, vram));
+            if self.transparent {
+                style = style.bold();
+                if key == table.sort {
+                    style = style.underlined();
+                }
+            }
             if key == table.sort {
                 label += if table.asc {
                     self.icon(" \u{f431}", " ↑")
@@ -296,7 +319,7 @@ impl Canvas<'_> {
             } else {
                 "No matching tasks"
             };
-            self.put(r.x + 2, y, r.width - 4, msg, SOFT);
+            self.put(r.x + 2, y, r.width - 4, msg, self.theme.quiet);
         }
         for (offset, row) in table
             .rows
@@ -310,10 +333,10 @@ impl Canvas<'_> {
             let line = Rect::new(r.x, y, r.width, 1);
             self.hits.push((line, Action::Row(idx)));
             if focused {
-                self.fill(line, FOCUS);
-                self.put(r.x, y, 1, "▌", GOLD);
+                self.fill(line, self.theme.selected);
+                self.put(r.x, y, 1, "▌", self.theme.highlight());
             } else if offset % 2 == 1 {
-                self.fill(line, ALT);
+                self.fill(line, self.surface(self.theme.alternate_row));
             }
             let mut x = r.x + 1;
             for &(key, w) in &cols {
@@ -328,11 +351,11 @@ impl Canvas<'_> {
                 } else {
                     let label = cell(row, key);
                     let color = if label == "-" {
-                        DIM
+                        self.theme.muted
                     } else if key != Pid && row.get(key) == Some(0.) {
-                        SOFT
+                        self.theme.quiet
                     } else {
-                        tint(key)
+                        tint(&self.theme, key, vram)
                     };
                     let mut style = Style::new().fg(color);
                     if focused || key == Vram && row.get(Vram).is_some_and(|v| v > 0.) {
@@ -350,9 +373,9 @@ impl Canvas<'_> {
             let start = table.offset * (h - thumb) / (n - h);
             for i in 0..h {
                 let (glyph, color) = if (start..start + thumb).contains(&i) {
-                    ("┃", GOLD)
+                    ("┃", self.theme.highlight())
                 } else {
-                    ("│", GRID)
+                    ("│", self.theme.line)
                 };
                 self.put(r.right(), r.y + 2 + i as u16, 1, glyph, color);
             }

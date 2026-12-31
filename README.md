@@ -106,6 +106,22 @@ I got a bit carried away with the keys, but you really only need these to find w
 
 If you don't need the interface at all, `mintop --once` waits a second, prints a plain text report and exits, which is handy in scripts.
 
+## Themes
+
+A friend of mine tried mintop and showed me a picture of it next to btop. btop had their wallpaper glowing through the window, and mintop looked like somebody had parked a navy blue door in front of it. So now, if your terminal is see-through, mintop is too.
+
+<div align="center">
+
+![Going down the list of themes over a wallpaper, then turning the solid background on and off](docs/themes.gif)
+
+</div>
+
+The wallpaper is the one that comes with [hyprland](https://github.com/hyprwm/Hyprland).
+
+Press `t` and you get a list of themes. The whole screen changes while you move through it, so you can just keep pressing down until something looks nice and then press `Enter`. The seven rainbow colors are in there, and so are the ones you see in every second rice, like catppuccin and gruvbox. There's also one called terminal, which takes whatever colors your terminal already has. And if you once spent a whole weekend on your own btop theme, [that file works here too](docs/usage.md#themes).
+
+If you liked the door, press `b` in the same list until it's back.
+
 ## Why some numbers are a dash
 
 Sometimes the driver just doesn't say how much of the GPU an app is using. I could have printed a zero there and nobody would have noticed, but then you'd skip exactly the app you were looking for. So it's a dash.

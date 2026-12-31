@@ -97,11 +97,11 @@ impl Canvas<'_> {
             w,
             (end.min(bottom) - y.max(top)) as u16,
         );
-        self.fill(visible, PANEL);
+        self.fill(visible, self.surface(self.theme.panel));
         self.frame_box(
             visible,
-            blend(BG, t.color, 0.42),
-            BG,
+            self.theme.edge(t.color, self.transparent),
+            self.surface(self.theme.background),
             y >= top,
             end <= bottom,
         );
@@ -126,14 +126,31 @@ impl Canvas<'_> {
             if width(&label) > room {
                 label = fit(&t.label, room);
             }
-            let start = x + 2 + self.pill(x + 2, row, &label, BG, t.color, BG);
+            let (fg, fill) = if self.theme.multicolor || matches!(t.metric, Metric::Vram(_)) {
+                (self.theme.background, t.color)
+            } else {
+                (self.theme.accent, self.theme.header)
+            };
+            let start = x
+                + 2
+                + self.pill(
+                    x + 2,
+                    row,
+                    &label,
+                    fg,
+                    fill,
+                    self.surface(self.theme.background),
+                );
             let right = x + w - 2 - width(&now);
             self.put(
                 right - 1,
                 row,
                 width(&now) + 2,
                 &format!(" {now} "),
-                Style::new().fg(TEXT).bg(BG).bold(),
+                Style::new()
+                    .fg(self.theme.text)
+                    .bg(self.surface(self.theme.background))
+                    .bold(),
             );
             if !transfer
                 && right > start + 3
@@ -145,7 +162,9 @@ impl Canvas<'_> {
                     row,
                     n,
                     &"━".repeat(n as usize),
-                    Style::new().fg(t.color).bg(BG),
+                    Style::new()
+                        .fg(t.color)
+                        .bg(self.surface(self.theme.background)),
                 );
             }
         }
@@ -155,7 +174,7 @@ impl Canvas<'_> {
             } else {
                 t.detail.clone()
             };
-            self.put(x + 2, (y + 1) as u16, w - 4, &detail, SOFT);
+            self.put(x + 2, (y + 1) as u16, w - 4, &detail, self.theme.quiet);
         }
         let graph_top = y + 2;
         let graph_end = end - 1;
@@ -165,6 +184,7 @@ impl Canvas<'_> {
         let mut plot = Plot {
             area: Rect::new(x + 1, graph_top.max(top) as u16, w - 2, h - 3),
             color: t.color,
+            panel: self.surface(self.theme.panel),
             scale: if transfer { scale(&values) } else { 100. },
             values,
         };
@@ -173,7 +193,7 @@ impl Canvas<'_> {
         } else {
             plot.area.y = 0;
             let mut buf = Buffer::empty(plot.area);
-            plot.blocks(&mut buf);
+            plot.blocks(&mut buf, &self.theme);
             for row in graph_top.max(top)..graph_end.min(bottom) {
                 for col in plot.area.x..plot.area.right() {
                     self.b[(col, row as u16)] = buf[(col, (row - graph_top) as u16)].clone();
@@ -237,7 +257,7 @@ impl Canvas<'_> {
                 label: "CPU".into(),
                 now: pct(s.cpu),
                 detail,
-                color: ICE,
+                color: self.theme.cpu,
                 metric: Metric::Cpu,
             });
             let m = &s.memory;
@@ -260,7 +280,7 @@ impl Canvas<'_> {
                 label: "RAM".into(),
                 now: pct(fraction(m.used, m.total)),
                 detail: ram,
-                color: LILAC,
+                color: self.theme.memory,
                 metric: Metric::Ram,
             });
         }
@@ -300,7 +320,7 @@ impl Canvas<'_> {
             label: label.into(),
             now: pct(g.load),
             detail: stats.join("  "),
-            color: MINT,
+            color: self.theme.accent,
             metric: Metric::Gpu(&g.id),
         });
         if !g.shared && (g.total.is_some() || g.used.is_some()) {
@@ -325,7 +345,7 @@ impl Canvas<'_> {
                 label: "VRAM".into(),
                 now: memory_label(g),
                 detail: info.join(if full { "   " } else { "  " }),
-                color: GOLD,
+                color: self.theme.vram,
                 metric: Metric::Vram(&g.id),
             });
         }
@@ -358,7 +378,7 @@ impl Canvas<'_> {
             } else {
                 format!("[{}/{}]", i + 1, s.gpus.len())
             };
-            stats.push((label, short, ICE));
+            stats.push((label, short, self.theme.cpu));
         }
         let disk = self.icon("\u{f02ca}  ", "");
         let net = self.icon("\u{f06f3}  ", "");
@@ -370,12 +390,12 @@ impl Canvas<'_> {
         stats.push((
             format!("{disk}R {read}  W {write}"),
             format!("R{read} W{write}"),
-            LILAC,
+            self.theme.memory,
         ));
         stats.push((
             format!("{net}{iface}↓ {rx}  ↑ {tx}"),
             format!("↓{rx} ↑{tx}"),
-            MINT,
+            self.theme.download,
         ));
         if w >= 106 {
             let swap = format!(
@@ -383,7 +403,7 @@ impl Canvas<'_> {
                 self.icon("\u{f04e2} ", ""),
                 bytes(Some(s.memory.swap))
             );
-            stats.push((swap.clone(), swap, GOLD));
+            stats.push((swap.clone(), swap, self.theme.vram));
         }
         let gaps = stats.len() as u16 - 1;
         let mut n = stats.iter().map(|(s, _, _)| width(s)).sum::<u16>();
@@ -398,9 +418,9 @@ impl Canvas<'_> {
         let mut x = (w.saturating_sub(n + gap * gaps) / 2).max(1);
         for (idx, (label, _, color)) in stats.iter().enumerate() {
             if idx > 0 && gap >= 3 {
-                self.put(x - gap / 2 - 1, y, 1, "│", GRID);
+                self.put(x - gap / 2 - 1, y, 1, "│", self.theme.line);
             }
-            self.put(x, y, width(label), label, *color);
+            self.put(x, y, width(label), label, self.theme.reading(*color));
             if idx == 0 && s.gpus.len() > 1 {
                 self.device_hits(x, y, label);
             }
@@ -429,7 +449,7 @@ impl Canvas<'_> {
                 CONTENT_TOP,
                 w - 4,
                 "No GPU reported by the operating system",
-                SOFT,
+                self.theme.quiet,
             );
             return CONTENT_TOP + 2;
         };
@@ -465,7 +485,13 @@ impl Canvas<'_> {
             }
         }
         let icon = self.icon("\u{f0fb2}  ", "");
-        self.put(2, y, w - 4, &format!("{icon}{prefix}{details}"), ICE);
+        self.put(
+            2,
+            y,
+            w - 4,
+            &format!("{icon}{prefix}{details}"),
+            self.theme.reading(self.theme.cpu),
+        );
         if other.is_some() {
             self.device_hits(2 + width(icon), y, &prefix);
         }
@@ -513,7 +539,7 @@ impl Canvas<'_> {
             y,
             w - 4,
             &format!("{}{status}", self.icon("\u{f469}  ", "")),
-            SOFT,
+            self.theme.quiet,
         );
         if h >= 31 {
             let mut extra = Vec::new();
@@ -532,13 +558,18 @@ impl Canvas<'_> {
                     label: label.into(),
                     now: pct(next.load),
                     detail,
-                    color: LILAC,
+                    color: self.theme.memory,
                     metric: Metric::Gpu(&next.id),
                 });
             }
             for (label, load, metric, color) in [
-                ("Encode", g.encoder, Metric::Encode(&g.id), ICE),
-                ("Decode", g.decoder, Metric::Decode(&g.id), MINT),
+                ("Encode", g.encoder, Metric::Encode(&g.id), self.theme.cpu),
+                (
+                    "Decode",
+                    g.decoder,
+                    Metric::Decode(&g.id),
+                    self.theme.accent,
+                ),
             ] {
                 if load.is_some() {
                     extra.push(Tile {
@@ -585,6 +616,8 @@ mod tests {
     fn canvas(b: &mut Buffer) -> Canvas<'_> {
         Canvas {
             rect: b.area,
+            theme: MINT,
+            transparent: false,
             b,
             nerd: false,
             hits: vec![],

@@ -24,7 +24,7 @@ impl Canvas<'_> {
             y,
             w,
             &"─".repeat(w as usize),
-            Style::new().fg(GRID).bg(base),
+            Style::new().fg(self.theme.line).bg(base),
         );
         if w >= 9 {
             self.put(
@@ -32,7 +32,7 @@ impl Canvas<'_> {
                 y,
                 7,
                 "──╼◆╾──",
-                Style::new().fg(MINT).bg(base),
+                Style::new().fg(self.theme.accent).bg(base),
             );
         }
     }
@@ -55,8 +55,14 @@ impl Canvas<'_> {
     pub(super) fn brand(&mut self) -> u16 {
         let name = env!("CARGO_PKG_NAME");
         let start = 5;
-        self.leaf(2, 0, MINT);
-        self.put(start, 0, width(name), name, Style::new().fg(TEXT).bold());
+        self.leaf(2, 0, self.theme.accent);
+        self.put(
+            start,
+            0,
+            width(name),
+            name,
+            Style::new().fg(self.theme.title).bold(),
+        );
         start + width(name)
     }
 
@@ -67,13 +73,13 @@ impl Canvas<'_> {
         if w >= 72 {
             let clock = format!("{}{}", self.icon("\u{f0150} ", ""), app.view().clock);
             right -= width(&clock);
-            self.put(right, 0, width(&clock), &clock, TEXT);
+            self.put(right, 0, width(&clock), &clock, self.theme.text);
             right -= 2;
         }
         let (status, color) = if app.frozen.is_some() {
-            (self.icon("\u{f04c} PAUSED", "PAUSED"), GOLD)
+            (self.icon("\u{f04c} PAUSED", "PAUSED"), self.theme.vram)
         } else {
-            (self.icon("\u{f469} LIVE", "LIVE"), MINT)
+            (self.icon("\u{f469} LIVE", "LIVE"), self.theme.accent)
         };
         right -= width(status);
         self.put(
@@ -87,7 +93,13 @@ impl Canvas<'_> {
             .push((Rect::new(right, 0, w - right, 1), Action::Key(' ')));
         let host = format!("{}{host}", self.icon("\u{f0322} ", ""));
         if !host.trim().is_empty() && right - left - 2 >= width(&host).saturating_add(41) {
-            self.put(left + 2, 0, width(&host), &host, ICE);
+            self.put(
+                left + 2,
+                0,
+                width(&host),
+                &host,
+                self.theme.reading(self.theme.cpu),
+            );
             left += width(&host) + 2;
         }
         let space = right - left - 2;
@@ -112,11 +124,11 @@ impl Canvas<'_> {
         let mut x = left + 1 + space.saturating_sub(total) / 2;
         for (label, page) in tabs {
             let (fg, fill) = if app.page == page {
-                (BG, MINT)
+                (self.theme.background, self.theme.accent)
             } else {
-                (SOFT, BAND)
+                (self.theme.quiet, self.theme.header)
             };
-            let n = self.pill(x, 0, &label, fg, fill, BG);
+            let n = self.pill(x, 0, &label, fg, fill, self.surface(self.theme.background));
             self.hits.push((Rect::new(x, 0, n, 1), Action::Page(page)));
             x += n + gap;
         }
@@ -124,18 +136,18 @@ impl Canvas<'_> {
 
     pub(super) fn footer(&mut self, app: &App) {
         let (w, y) = (self.rect.width, self.rect.height - 1);
-        self.fill(Rect::new(0, y, w, 1), PANEL);
+        self.fill(Rect::new(0, y, w, 1), self.surface(self.theme.panel));
         if app.filtering {
-            self.put(1, y, 2, self.icon("\u{f002} ", "/ "), TEXT);
+            self.put(1, y, 2, self.icon("\u{f002} ", "/ "), self.theme.text);
             let mut query = app.table.filter.as_str();
             while width(query) > w - 4 {
                 query = &query[query.chars().next().unwrap().len_utf8()..];
             }
-            self.put(3, y, w - 4, query, TEXT);
+            self.put(3, y, w - 4, query, self.theme.text);
             return;
         }
         if !app.message.is_empty() {
-            self.put(1, y, w - 2, &app.message, GOLD);
+            self.put(1, y, w - 2, &app.message, self.theme.highlight());
             return;
         }
         let pause = if app.frozen.is_some() {
@@ -194,8 +206,15 @@ impl Canvas<'_> {
         let gap = (w.saturating_sub(size(&keys) + 2) / spaces).clamp(1, 5);
         let mut x = (w.saturating_sub(size(&keys) + gap * spaces) / 2).max(1);
         for (key, label, action) in keys {
-            let n = self.pill(x, y, key, MINT, BAND, PANEL);
-            self.put(x + n + 1, y, width(label), label, TEXT);
+            let n = self.pill(
+                x,
+                y,
+                key,
+                self.theme.accent,
+                self.theme.header,
+                self.surface(self.theme.panel),
+            );
+            self.put(x + n + 1, y, width(label), label, self.theme.text);
             let len = n + 1 + width(label);
             self.hits
                 .push((Rect::new(x, y, len, 1), Action::Key(action)));
@@ -212,7 +231,11 @@ impl Canvas<'_> {
         let stride = if compact { 2 } else { 1 };
         for y in (0..LOGO.len() + usize::from(shadow)).step_by(stride) {
             let row = top + (y / stride) as u16;
-            let color = blend(ICE, MINT, y as f64 / (LOGO.len() - 1) as f64);
+            let color = blend(
+                self.theme.cpu,
+                self.theme.accent,
+                y as f64 / (LOGO.len() - 1) as f64,
+            );
             for x in 0..cols {
                 let upper = ink(x, y);
                 let lower = ink(x, y + stride - 1);
@@ -220,13 +243,86 @@ impl Canvas<'_> {
                     (true, true) => ('█', color),
                     (true, false) => ('▀', color),
                     (false, true) => ('▄', color),
-                    _ if shadow && x > 0 && ink(x - 1, y) => ('▌', GRID),
-                    _ if shadow && y > 0 && ink(x, y - 1) => ('▀', GRID),
+                    _ if shadow && x > 0 && ink(x - 1, y) => ('▌', self.theme.line),
+                    _ if shadow && y > 0 && ink(x, y - 1) => ('▀', self.theme.line),
                     _ => continue,
                 };
                 self.b[(left + x as u16, row)].set_char(glyph).set_fg(fg);
             }
         }
+    }
+
+    fn popup(&mut self, r: Rect, color: Color) {
+        use ratatui::widgets::{Clear, Widget};
+        let margin = Rect::new(r.x - 1, r.y - 1, r.width + 2, r.height + 2);
+        self.plots.retain(|image| {
+            if !image.area().intersects(margin) {
+                return true;
+            }
+            if let Graphic::Chart(plot) = image {
+                plot.blocks(self.b, &self.theme);
+            }
+            false
+        });
+        Clear.render(margin, self.b);
+        self.fill(margin, self.theme.background);
+        self.fill(r, self.theme.panel);
+        self.frame_box(r, color, self.theme.panel, true, true);
+    }
+
+    pub(super) fn picker(&mut self, a: &crate::config::Appearance) {
+        let t = self.theme;
+        let count = a.themes.len();
+        let rows = (self.rect.height - 7).min(count.min(u16::MAX as usize) as u16);
+        let h = rows + 5;
+        let w = (self.rect.width / 2).clamp(36, 44);
+        let r = Rect::new(self.rect.width - w - 2, (self.rect.height - h) / 2, w, h);
+        let x = r.x + 2;
+        self.hits.clear();
+        self.popup(r, t.accent);
+        self.pill(x, r.y, "Themes", t.background, t.accent, t.panel);
+        let counter = format!(" {} / {} ", a.index + 1, count);
+        self.right(r.right() - 2, r.y, w - 14, &counter, t.text);
+        let first = a
+            .index
+            .saturating_sub(usize::from(rows) / 2)
+            .min(count - usize::from(rows));
+        for offset in 0..rows {
+            let i = first + usize::from(offset);
+            let (name, theme) = &a.themes[i];
+            let y = r.y + 1 + offset;
+            let row = Rect::new(r.x + 1, y, w - 2, 1);
+            let style = if i == a.index {
+                self.fill(row, t.selected);
+                self.put(r.x + 1, y, 1, "▌", t.accent);
+                Style::new().fg(t.selected_text).bold()
+            } else {
+                Style::new().fg(t.text)
+            };
+            let label = name.strip_suffix(".theme").unwrap_or(name);
+            self.put(x + 1, y, w - 20, label, style);
+            for (j, color) in theme.strip().into_iter().enumerate() {
+                self.put(r.right() - 14 + j as u16 * 2, y, 2, "▄▄", color);
+            }
+            self.hits.push((row, Action::Theme(i)));
+        }
+        let y = r.bottom() - 3;
+        if a.warning.is_empty() {
+            self.rule(x, y - 1, w - 4, t.panel);
+        } else {
+            self.put(x, y - 1, w - 4, &a.warning, t.danger);
+        }
+        self.pill(x, y, "b", t.accent, t.header, t.panel);
+        self.put(x + 4, y, 14, "Transparent", t.text);
+        let mode = match a.mode {
+            crate::theme::Background::Auto if a.transparent => "auto (on)",
+            crate::theme::Background::Auto => "auto (off)",
+            mode => mode.name(),
+        };
+        self.right(r.right() - 2, y, 12, mode, t.accent);
+        self.hits
+            .push((Rect::new(x, y, w - 4, 1), Action::Background));
+        self.put(x, y + 1, w - 4, "↑↓ Move    Enter Save   Esc Back", t.quiet);
     }
 
     pub(super) fn dialog(&mut self, app: &App) {
@@ -266,7 +362,7 @@ impl Canvas<'_> {
                 } else {
                     "y Confirm    Any other key cancels"
                 },
-                ROSE,
+                self.theme.danger,
             )
         } else if let Some(p) = &app.inspect {
             let s = &app.view().s;
@@ -316,7 +412,7 @@ impl Canvas<'_> {
                 } else {
                     "Esc  Back"
                 },
-                GOLD,
+                self.theme.highlight(),
             )
         } else {
             let adapters = devices(&app.view().s, app.page, &app.device);
@@ -361,11 +457,10 @@ impl Canvas<'_> {
                 "Controls".to_string(),
                 lines,
                 "Press any key to return",
-                MINT,
+                self.theme.accent,
             )
         };
 
-        use ratatui::widgets::{Clear, Widget};
         let width = (w - 4).min(76);
         let compact_logo = h < 20;
         let content = if !app.help {
@@ -377,16 +472,11 @@ impl Canvas<'_> {
         };
         let height = (lines.len() as u16 + content + 3).min(h - 2);
         let r = Rect::new((w - width) / 2, (h - height) / 2, width, height);
-        let margin = Rect::new(r.x - 1, r.y - 1, width + 2, height + 2);
-        self.plots.retain(|image| !image.area().intersects(margin));
-        Clear.render(margin, self.b);
-        self.fill(margin, BG);
-        self.fill(r, PANEL);
-        self.frame_box(r, color, PANEL, true, true);
+        self.popup(r, color);
         let icon = if app.confirm.is_some() {
             "\u{f071}"
         } else if let Some(p) = &app.inspect {
-            table::app_icon(&p.name).0
+            table::app_icon(&self.theme, &p.name).0
         } else {
             MARK
         };
@@ -395,11 +485,25 @@ impl Canvas<'_> {
         } else {
             title
         };
-        self.pill(r.x + 2, r.y, &fit(&title, width - 6), BG, color, PANEL);
+        self.pill(
+            r.x + 2,
+            r.y,
+            &fit(&title, width - 6),
+            self.theme.background,
+            color,
+            self.theme.panel,
+        );
         if self.nerd && icon == MARK {
-            self.leaf(r.x + 3, r.y, BG);
+            self.leaf(r.x + 3, r.y, self.theme.background);
         }
         if app.help {
+            self.right(
+                r.right() - 2,
+                r.y,
+                width - 17,
+                " t Themes → b Transparent background ",
+                self.theme.text,
+            );
             self.wordmark(r, compact_logo);
         }
         for (i, line) in lines
@@ -407,7 +511,13 @@ impl Canvas<'_> {
             .take((height - content - 2) as usize)
             .enumerate()
         {
-            self.put(r.x + 2, r.y + content + i as u16, width - 4, line, TEXT);
+            self.put(
+                r.x + 2,
+                r.y + content + i as u16,
+                width - 4,
+                line,
+                self.theme.text,
+            );
         }
         self.put(r.x + 2, r.bottom() - 2, width - 4, hint, color);
     }

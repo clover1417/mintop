@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- Press `t` for themes. There's one for each color of the rainbow, the popular ones like catppuccin, gruvbox and tokyo night, and one that uses your terminal's own colors.
+- If your terminal is see-through, dark themes are too. Press `b` in the theme list until the background is solid if you don't want that.
+- btop theme files work. Put them in `~/.config/mintop/themes`.
+- On a light terminal, mintop starts with a light theme.
+
 ## 0.1.0
 
 First release.

@@ -1,4 +1,4 @@
-use super::{DIM, GRID, PANEL, blend};
+use super::{Theme, blend};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use flate2::{Compression, write::ZlibEncoder};
 use ratatui::{buffer::Buffer, layout::Rect, style::Color};
@@ -7,16 +7,24 @@ use std::{
     io::{self, Write},
 };
 
+pub(super) fn pixel(base: Color, ink: Color, amount: f64) -> [u8; 4] {
+    let Color::Rgb(r, g, b) = blend(base, ink, amount) else {
+        unreachable!()
+    };
+    [r, g, b, (amount * 255.).round() as u8]
+}
+
 #[derive(Clone, PartialEq)]
 pub struct Plot {
     pub area: Rect,
     pub color: Color,
+    pub panel: Color,
     pub scale: f64,
     pub values: [Option<f64>; 60],
 }
 
 impl Plot {
-    pub fn blocks(&self, buf: &mut Buffer) {
+    pub fn blocks(&self, buf: &mut Buffer, theme: &Theme) {
         let a = self.area;
         if a.is_empty() {
             return;
@@ -43,47 +51,69 @@ impl Plot {
                 let (symbol, color) = if units > 0 {
                     let symbol = [' ', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'][units as usize];
                     let color = if level > (j + 1) * 8 {
-                        blend(PANEL, self.color, f64::from(20 + 40 * j / height) / 100.)
+                        blend(
+                            if self.panel == Color::Reset {
+                                theme.background
+                            } else {
+                                self.panel
+                            },
+                            self.color,
+                            f64::from(20 + 40 * j / height) / 100.,
+                        )
                     } else {
                         self.color
                     };
                     (symbol, color)
                 } else if j == 0 && value == Some(0.) {
-                    ('_', DIM)
+                    ('_', theme.muted)
                 } else {
                     if i.is_multiple_of((columns / 6).max(1))
                         || (j == height / 2 && i.is_multiple_of(2))
                     {
-                        buf[(left, row)].set_char('·').set_fg(GRID).set_bg(PANEL);
+                        buf[(left, row)]
+                            .set_char('·')
+                            .set_fg(theme.line)
+                            .set_bg(self.panel);
                     }
                     continue;
                 };
                 for x in left..right {
-                    buf[(x, row)].set_char(symbol).set_fg(color).set_bg(PANEL);
+                    buf[(x, row)]
+                        .set_char(symbol)
+                        .set_fg(color)
+                        .set_bg(self.panel);
                 }
             }
         }
     }
 
-    fn raster(&self, w: usize, h: usize) -> Vec<u8> {
+    pub(super) fn raster(&self, w: usize, h: usize) -> Vec<u8> {
+        if self.panel == Color::Reset {
+            self.render::<4>(w, h)
+        } else {
+            self.render::<3>(w, h)
+        }
+    }
+
+    fn render<const N: usize>(&self, w: usize, h: usize) -> Vec<u8> {
         const PAD: usize = 5;
-        let mut pixels = vec![0; w * h * 3];
-        let mut put = |x: usize, y: usize, c: Color| {
-            if let Color::Rgb(r, g, b) = c {
-                let i = (y * w + x) * 3;
-                pixels[i..i + 3].copy_from_slice(&[r, g, b]);
-            }
+        let background = if N == 4 {
+            Color::Reset
+        } else {
+            blend(self.panel, self.color, 0.03)
         };
-        let base = blend(PANEL, self.color, 0.03);
-        let guide = blend(PANEL, self.color, 0.15);
+        let shade =
+            |base, amount| -> [u8; N] { pixel(base, self.color, amount)[..N].try_into().unwrap() };
+        let guide = shade(self.panel, if N == 4 { 0.22 } else { 0.15 });
+        let shades: [_; 101] = std::array::from_fn(|i| shade(background, i as f64 / 100.));
         let dx = (w - 1 - 2 * PAD) as f64 / 59.;
         let span = h - 1 - 2 * PAD;
-        for y in 0..h {
-            let on_line = (0..5).any(|j| y == PAD + span * j / 4);
-            for x in 0..w {
-                put(x, y, if on_line { guide } else { base });
-            }
+        let mut pixels = vec![shades[0]; w * h];
+        for j in 0..5 {
+            let start = (PAD + span * j / 4) * w;
+            pixels[start..start + w].fill(guide);
         }
+        let mut put = |x: usize, y: usize, c| pixels[y * w + x] = c;
         for age in (0..60).step_by(10) {
             let x = w - 1 - PAD - (dx * f64::from(age)).round() as usize;
             for y in (PAD..h - PAD).step_by(4) {
@@ -92,7 +122,7 @@ impl Plot {
             }
         }
 
-        let tint = |strength: f64| blend(base, self.color, strength.trunc() / 100.);
+        let tint = |strength: f64| shades[strength as usize];
         let mut last = None;
         for (i, v) in self.values.iter().enumerate() {
             let Some(v) = v else {
@@ -124,13 +154,13 @@ impl Plot {
                     for y in cy as usize - PAD..=cy as usize + PAD {
                         let d = (x.abs_diff(cx) as f64).hypot(y as f64 - cy);
                         if d <= 5. {
-                            put(x, y, if d <= 3. { self.color } else { tint(30.) });
+                            put(x, y, if d <= 3. { shades[100] } else { tint(30.) });
                         }
                     }
                 }
             }
         }
-        pixels
+        pixels.into_flattened()
     }
 }
 
@@ -148,7 +178,7 @@ impl Graphic {
         }
     }
 
-    fn encoded(&self) -> io::Result<(usize, usize, String)> {
+    fn encoded(&self) -> io::Result<(usize, usize, usize, String)> {
         let (w, h, pixels) = match self {
             Self::Chart(chart) => {
                 let area = chart.area;
@@ -160,7 +190,12 @@ impl Graphic {
         };
         let mut zip = ZlibEncoder::new(Vec::new(), Compression::fast());
         zip.write_all(&pixels)?;
-        Ok((w, h, STANDARD.encode(zip.finish()?)))
+        Ok((
+            w,
+            h,
+            pixels.len() / (w * h) * 8,
+            STANDARD.encode(zip.finish()?),
+        ))
     }
 }
 
@@ -193,11 +228,11 @@ impl Plots {
             if self.current.get(i) == Some(p) {
                 continue;
             }
-            let (w, h, data) = p.encoded()?;
+            let (w, h, format, data) = p.encoded()?;
             let a = p.area();
             write!(
                 batch,
-                "\x1b7\x1b[{};{}H\x1b_Ga=T,f=24,o=z,s={w},v={h},i={},p=1,C=1,c={},r={},",
+                "\x1b7\x1b[{};{}H\x1b_Ga=T,f={format},o=z,s={w},v={h},i={},p=1,C=1,c={},r={},",
                 a.y + 1,
                 a.x + 1,
                 id(i),
@@ -227,12 +262,60 @@ impl Plots {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::presets::MINT;
+    #[test]
+    fn alpha_edges_empty_pixels_and_replacing_cached_images() {
+        let mut p = Plot {
+            area: Rect::new(0, 0, 30, 3),
+            panel: Color::Reset,
+            color: MINT.cpu,
+            scale: 100.,
+            values: [Some(50.); 60],
+        };
+        let pixels = p.raster(360, 78);
+        assert_eq!(pixels.len(), 360 * 78 * 4);
+        assert_eq!(pixels[3], 0);
+        for data in [pixels, crate::ui::leaf::raster(MINT.accent, Color::Reset).2] {
+            let mut alpha = data.as_chunks::<4>().0.iter().map(|c| c[3]);
+            assert!(alpha.clone().any(|a| a == 0));
+            assert!(alpha.clone().any(|a| a == 255));
+            assert!(alpha.any(|a| a > 0 && a < 255));
+        }
+        let mut ps = Plots::default();
+        for (panel, ink, count) in [
+            (MINT.panel, MINT.cpu, 2),
+            (Color::Reset, MINT.cpu, 2),
+            (Color::Reset, MINT.cpu, 0),
+            (Color::Reset, MINT.memory, 2),
+        ] {
+            p.panel = panel;
+            p.color = ink;
+            ps.next.push(Graphic::Chart(Box::new(p.clone())));
+            ps.next.push(Graphic::Leaf {
+                area: Rect::new(0, 4, 2, 1),
+                ink,
+                base: panel,
+            });
+            let mut output = Vec::new();
+            ps.render(&mut output).unwrap();
+            let data = String::from_utf8(output).unwrap();
+            let format = if panel == Color::Reset {
+                "a=T,f=32"
+            } else {
+                "a=T,f=24"
+            };
+            assert_eq!(data.matches(format).count(), count);
+            assert_eq!(data.is_empty(), count == 0);
+        }
+    }
+
     #[test]
     fn inline_update_skip_clear() {
         let p = Plot {
             area: Rect::new(1, 3, 25, 3),
             scale: 100.,
-            color: super::super::MINT,
+            panel: MINT.panel,
+            color: MINT.accent,
             values: [Some(100.); 60],
         };
         let mut ps = Plots::default();
@@ -254,7 +337,8 @@ mod tests {
         let mut p = Plot {
             area: Rect::new(0, 0, 50, 4),
             scale: 100.,
-            color: super::super::ICE,
+            panel: MINT.panel,
+            color: MINT.cpu,
             values: [None; 60],
         };
         let grid = p.raster(w, h);
@@ -266,8 +350,8 @@ mod tests {
             let start = 3 * (y * w + x);
             Color::Rgb(image[start], image[start + 1], image[start + 2])
         };
-        let base = blend(PANEL, p.color, 0.03);
-        let guide = blend(PANEL, p.color, 0.15);
+        let base = blend(MINT.panel, p.color, 0.03);
+        let guide = blend(MINT.panel, p.color, 0.15);
         assert_eq!(pixel(&grid, 300, 0), base);
         assert_eq!(pixel(&grid, 300, 55), guide);
         assert_eq!(pixel(&grid, 495, 9), guide);
@@ -286,7 +370,8 @@ mod tests {
         let mut p = Plot {
             area: Rect::new(0, 0, 120, 3),
             scale: 100.,
-            color: super::super::ICE,
+            panel: MINT.panel,
+            color: MINT.cpu,
             values: [None; 60],
         };
         p.values[0] = Some(100.);
@@ -294,22 +379,22 @@ mod tests {
         p.values[3] = Some(0.001);
         p.values[59] = Some(50.);
         let mut b = Buffer::empty(p.area);
-        p.blocks(&mut b);
+        p.blocks(&mut b, &MINT);
         assert_eq!(b[(0, 0)].symbol(), "█");
         assert_eq!(b[(0, 0)].fg, p.color);
-        assert_eq!(b[(1, 2)].fg, blend(PANEL, p.color, 0.20));
+        assert_eq!(b[(1, 2)].fg, blend(MINT.panel, p.color, 0.20));
         assert_eq!(b[(2, 2)].symbol(), "_");
-        assert_eq!(b[(3, 2)].fg, DIM);
+        assert_eq!(b[(3, 2)].fg, MINT.muted);
         assert_eq!(b[(4, 2)].symbol(), " ");
         assert_eq!(b[(4, 1)].symbol(), "·");
-        assert_eq!(b[(4, 1)].fg, GRID);
+        assert_eq!(b[(4, 1)].fg, MINT.line);
         assert_eq!(b[(5, 1)].symbol(), " ");
         assert_eq!(b[(6, 2)].symbol(), "▁");
         assert_eq!(b[(119, 1)].symbol(), "▄");
         p.area.width = 30;
         p.values[58] = Some(100.);
         let mut narrow = Buffer::empty(p.area);
-        p.blocks(&mut narrow);
+        p.blocks(&mut narrow, &MINT);
         assert_eq!(narrow[(29, 0)].symbol(), "█");
     }
 }

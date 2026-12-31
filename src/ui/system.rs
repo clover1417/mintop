@@ -65,9 +65,16 @@ impl Canvas<'_> {
                 .map(|cpu| cpu.name.clone())
                 .unwrap_or_default()
         };
-        let mut lines = vec![Section("CPU", format!("{model}    {}", pct(s.cpu)), ICE)];
+        let mut lines = vec![Section(
+            "CPU",
+            format!("{model}    {}", pct(s.cpu)),
+            self.theme.cpu,
+        )];
         if s.cpus.is_empty() {
-            lines.push(Text("No logical processor readings".into(), SOFT));
+            lines.push(Text(
+                "No logical processor readings".into(),
+                self.theme.quiet,
+            ));
         } else {
             let power = s.watts.map_or_else(
                 || "Package power unavailable".into(),
@@ -79,12 +86,12 @@ impl Canvas<'_> {
                     charts::frequency(s),
                     reading(s.temp, "°C")
                 ),
-                SOFT,
+                self.theme.quiet,
             ));
         }
         for (label, cores) in packages {
             if multiple {
-                lines.push(Text(label, ICE));
+                lines.push(Text(label, self.theme.reading(self.theme.cpu)));
             }
             for group in cores.chunks(columns) {
                 lines.push(Cores(group.to_vec()));
@@ -101,7 +108,7 @@ impl Canvas<'_> {
                 bytes(Some(m.total)),
                 pct(fraction(m.used, m.total))
             ),
-            LILAC,
+            self.theme.memory,
         ));
         lines.push(Text(
             format!(
@@ -109,7 +116,7 @@ impl Canvas<'_> {
                 bytes(Some(m.available)),
                 bytes(m.cached)
             ),
-            TEXT,
+            self.theme.text,
         ));
         let mut swap = format!(
             "Swap  {} / {}",
@@ -119,7 +126,7 @@ impl Canvas<'_> {
         if m.zram.is_some() {
             swap += &format!("    zram  {} in {}", bytes(m.zram), bytes(m.compressed));
         }
-        lines.push(Text(swap, LILAC));
+        lines.push(Text(swap, self.theme.reading(self.theme.memory)));
         lines.push(Space);
 
         lines.push(Section(
@@ -129,10 +136,10 @@ impl Canvas<'_> {
             } else {
                 "I/O by source   ·   space by volume".into()
             },
-            GOLD,
+            self.theme.vram,
         ));
         if s.drives.is_empty() && s.volumes.is_empty() {
-            lines.push(Text("No drives reported".into(), SOFT));
+            lines.push(Text("No drives reported".into(), self.theme.quiet));
         }
         for d in &s.drives {
             if !cfg!(target_os = "linux") {
@@ -143,7 +150,7 @@ impl Canvas<'_> {
                         rate(d.read),
                         rate(d.write)
                     ),
-                    TEXT,
+                    self.theme.text,
                 ));
                 continue;
             }
@@ -155,7 +162,7 @@ impl Canvas<'_> {
                     bytes(d.size),
                     reading(d.temp, "°C")
                 ),
-                GOLD,
+                self.theme.reading(self.theme.vram),
             ));
             lines.push(Text(
                 format!(
@@ -164,7 +171,7 @@ impl Canvas<'_> {
                     rate(d.read),
                     rate(d.write)
                 ),
-                TEXT,
+                self.theme.text,
             ));
         }
         for v in &s.volumes {
@@ -176,7 +183,7 @@ impl Canvas<'_> {
                     bytes(Some(v.free)),
                     bytes(Some(v.total))
                 ),
-                SOFT,
+                self.theme.quiet,
             ));
         }
         lines.push(Space);
@@ -184,10 +191,13 @@ impl Canvas<'_> {
         lines.push(Section(
             "Network",
             "Per interface   ·   RX / TX".into(),
-            MINT,
+            self.theme.download,
         ));
         if s.networks.is_empty() {
-            lines.push(Text("No active network interfaces".into(), SOFT));
+            lines.push(Text(
+                "No active network interfaces".into(),
+                self.theme.quiet,
+            ));
         }
         for n in &s.networks {
             let mark = if n.name == s.iface {
@@ -207,7 +217,7 @@ impl Canvas<'_> {
                     rate(n.rx),
                     rate(n.tx)
                 ),
-                TEXT,
+                self.theme.text,
             ));
         }
         lines.push(Space);
@@ -216,22 +226,25 @@ impl Canvas<'_> {
             lines.push(Section(
                 "Transfer history",
                 "60s    ·    top scale per graph".into(),
-                GOLD,
+                self.theme.vram,
             ));
             lines.push(Space);
             let remaining = usize::from(r.height).saturating_sub(lines.len());
             let h = if (10..12).contains(&remaining) { 5 } else { 6 };
             if !s.drives.is_empty() {
                 lines.push(Graph(
-                    [(Metric::Read, "Read", ICE), (Metric::Write, "Write", LILAC)],
+                    [
+                        (Metric::Read, "Read", self.theme.cpu),
+                        (Metric::Write, "Write", self.theme.memory),
+                    ],
                     h,
                 ));
             }
             if !s.networks.is_empty() {
                 lines.push(Graph(
                     [
-                        (Metric::Rx(&s.iface), "Download", MINT),
-                        (Metric::Tx(&s.iface), "Upload", GOLD),
+                        (Metric::Rx(&s.iface), "Download", self.theme.download),
+                        (Metric::Tx(&s.iface), "Upload", self.theme.upload),
                     ],
                     h,
                 ));
@@ -243,9 +256,12 @@ impl Canvas<'_> {
                 1 => "1 adapter".into(),
                 n => format!("{n} adapters"),
             };
-            lines.push(Section("GPU", count, MINT));
+            lines.push(Section("GPU", count, self.theme.accent));
             for (i, g) in s.gpus.iter().enumerate() {
-                lines.push(Text(format!("{}   {}   {}", i + 1, g.name, g.id), MINT));
+                lines.push(Text(
+                    format!("{}   {}   {}", i + 1, g.name, g.id),
+                    self.theme.reading(self.theme.accent),
+                ));
                 lines.push(Text(
                     format!(
                         "    {}    {}   {}   {}",
@@ -254,7 +270,7 @@ impl Canvas<'_> {
                         reading(g.temp, "°C"),
                         g.state
                     ),
-                    SOFT,
+                    self.theme.quiet,
                 ));
             }
         }
@@ -277,16 +293,30 @@ impl Canvas<'_> {
             let row = top.max(i32::from(r.y)) as u16;
             match line {
                 Section(name, info, color) => {
-                    self.fill(Rect::new(r.x, row, r.width, 1), BAND);
+                    self.fill(
+                        Rect::new(r.x, row, r.width, 1),
+                        self.surface(self.theme.header),
+                    );
                     let icon = self.metric_icon(name);
                     let label = if icon.is_empty() {
                         name.to_owned()
                     } else {
                         format!("{icon}  {name}")
                     };
-                    let n = self.pill(r.x + 1, row, &label, BG, color, BAND);
+                    let n = self.pill(
+                        r.x + 1,
+                        row,
+                        &label,
+                        self.theme.background,
+                        if self.theme.multicolor {
+                            color
+                        } else {
+                            self.theme.accent
+                        },
+                        self.surface(self.theme.header),
+                    );
                     let room = r.width.saturating_sub(n + 4);
-                    self.right(r.right() - 1, row, room, &fit(&info, room), TEXT);
+                    self.right(r.right() - 1, row, room, &fit(&info, room), self.theme.text);
                 }
                 Text(label, color) => {
                     self.put(r.x + 1, row, r.width - 2, &fit(&label, r.width - 2), color)
@@ -300,13 +330,13 @@ impl Canvas<'_> {
                             row,
                             id_width as u16,
                             &format!("{:>id_width$}", c.id),
-                            SOFT,
+                            self.theme.quiet,
                         );
                         let bar = x + id_width as u16 + 1;
                         let n = (c.load.unwrap_or(0.).clamp(0., 100.) * 0.08).round() as u16;
-                        self.put(bar, row, 8, "▮▮▮▮▮▮▮▮", GRID);
-                        self.put(bar, row, n, &"▮".repeat(n as usize), ICE);
-                        self.right(bar + 14, row, 6, &pct(c.load), TEXT);
+                        self.put(bar, row, 8, "▮▮▮▮▮▮▮▮", self.theme.line);
+                        self.put(bar, row, n, &"▮".repeat(n as usize), self.theme.cpu);
+                        self.right(bar + 14, row, 6, &pct(c.load), self.theme.text);
                     }
                 }
                 Graph(pair, h) => {
