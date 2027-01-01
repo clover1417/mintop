@@ -249,6 +249,40 @@ mod tests {
     }
 
     #[test]
+    fn mtgpu_uses_standard_fdinfo_when_present() {
+        let tree = super::super::tests::Fixture::new();
+        let fd = DrmFd {
+            pid: 17,
+            node: "renderD128".into(),
+            info: tree.0.join("fdinfo"),
+        };
+        let slot = "0000:0a:00.1";
+        let nodes = HashMap::from([(fd.node.clone(), slot.into())]);
+        let mut drm = Drm::default();
+        let mut sample = |fields: &str| {
+            tree.write(
+                "fdinfo",
+                &format!("drm-driver: mtgpu\ndrm-pdev: {slot}\n{fields}"),
+            );
+            let gpu = Gpu {
+                load: Some(77.),
+                ..Gpu::default()
+            };
+            let mut cards = BTreeMap::from([(slot.to_owned(), gpu)]);
+            drm.update(&mut cards, &nodes, std::slice::from_ref(&fd), 1.);
+            cards.remove(slot).unwrap()
+        };
+        assert_eq!(sample("").client_status, "No per-process counters reported");
+        sample("drm-client-id: 16\ndrm-engine-3d: 0 ns");
+        let gpu =
+            sample("drm-client-id: 16\ndrm-engine-3d: 350000000 ns\ndrm-resident-vram: 5 MiB");
+        assert_eq!(gpu.clients[&17].load, Some(35.));
+        assert_eq!(gpu.clients[&17].memory, Some(5 << 20));
+        assert_eq!(gpu.load, Some(77.));
+        assert!(gpu.client_status.is_empty());
+    }
+
+    #[test]
     fn same_client_on_different_devices_and_duplicated_fd() {
         let fixture = super::super::tests::Fixture::new();
         let one = |node: &str| DrmFd {

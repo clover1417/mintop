@@ -3,7 +3,7 @@ use objc2_io_kit::{
     IORegistryEntryGetRegistryEntryID, io_object_t, kIOReturnSuccess, kIOServicePlane,
 };
 
-fn io_name(value: &std::ffi::CStr) -> [libc::c_char; 128] {
+pub(crate) fn io_name(value: &std::ffi::CStr) -> [libc::c_char; 128] {
     let mut buffer = [0; 128];
     for (dest, byte) in buffer.iter_mut().zip(value.to_bytes_with_nul()) {
         *dest = *byte as libc::c_char;

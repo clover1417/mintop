@@ -7,8 +7,7 @@ pub struct Monitor {
     previous: Option<Instant>,
     #[cfg(target_os = "linux")]
     gpus: gpu::linux::Linux,
-    #[cfg(target_os = "linux")]
-    tcp: crate::tcp::Tcp,
+    network: crate::network::Network,
     #[cfg(any(windows, target_os = "macos"))]
     gpus: gpu::Native,
 }
@@ -21,26 +20,47 @@ impl Monitor {
             .replace(now)
             .map_or(0., |t| now.duration_since(t).as_secs_f64());
         let mut sample = self.machine.sample(elapsed);
+        #[cfg(test)]
+        let hardware = now.elapsed();
+        #[cfg(test)]
+        let network;
         #[cfg(target_os = "linux")]
         {
-            use std::collections::HashMap;
-            let mut rates = self.tcp.sample(elapsed);
-            let pids: Vec<_> = sample.processes.iter().map(|p| p.pid).collect();
-            let mut by_pid: HashMap<_, _> =
-                sample.processes.iter_mut().map(|p| (p.pid, p)).collect();
-            let fds = gpu::linux::drm_fds(&pids, |pid, path| {
-                if !rates.is_empty()
-                    && let Some(p) = by_pid.get_mut(&pid)
-                {
-                    crate::tcp::attribute(p, path, &mut rates);
-                }
-            });
+            let (fds, net) = self.network.sample(&mut sample.processes, elapsed);
+            sample.net = net;
+            #[cfg(test)]
+            {
+                network = now.elapsed() - hardware;
+            }
             sample.gpus = self.gpus.sample(&fds, elapsed);
         }
         #[cfg(any(windows, target_os = "macos"))]
         {
-            sample.gpus = self.gpus.sample();
+            #[cfg(windows)]
+            {
+                sample.gpus = self.gpus.sample();
+            }
+            #[cfg(target_os = "macos")]
+            {
+                sample.gpus = self.gpus.sample(&sample.processes, elapsed);
+            }
+            sample.net = true;
+            #[cfg(test)]
+            let start = Instant::now();
+            if let Some(bytes) = self.network.sample() {
+                crate::network::attribute(&mut sample.processes, bytes, elapsed);
+            }
+            #[cfg(test)]
+            {
+                network = start.elapsed();
+            }
         }
+        #[cfg(test)]
+        eprintln!(
+            "{} tasks: machine {hardware:?}, network + FD scan {network:?}, GPU {:?}",
+            sample.processes.len(),
+            now.elapsed() - hardware - network
+        );
         sample
             .gpus
             .sort_by(|a, b| a.shared.cmp(&b.shared).then(a.id.cmp(&b.id)));

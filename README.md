@@ -42,7 +42,7 @@ I kept asking anyway. htop told me how long everybody had been using the GPU. Lo
 
 And that was btop on a good day, with one normal graphics card. Give it [eight of them](https://github.com/aristocratos/btop/issues/874) and it crashes when the window is too narrow, which seems harsh on the one person who could afford eight. Put an intel chip next to an NVIDIA card and [the intel one only shows up for root](https://github.com/aristocratos/btop/issues/1040), like a cat that hides from guests. One AMD chip got its [VRAM up to 138 percent](https://github.com/aristocratos/btop/issues/1880), and btop took one look at the number and died. Honestly, fair. LOL
 
-And don't bring it anything exotic either. If you plug in a moore threads card from China, then as far as btop knows you've just bought a very expensive fan. nvtop does better there. To be fair, mintop can't read a moore threads card either, so on linux all you get is its name and a row of dashes.
+And don't bring it anything exotic either. If you plug in a moore threads card from China, then as far as btop knows you've just bought a very expensive fan. nvtop has never heard of it either. mintop asks the card's own driver, so you'll at least know how full your fan is and how hot it gets. Who filled it is something that driver won't tell anybody. I don't own one of these cards, so if you do, I'd love to hear what you see.
 
 I got tired of asking, so I wrote my own. It's called mintop, which stands for Mintop Is Not TOP, which is exactly what somebody who just made another top would say, right?
 
@@ -62,7 +62,7 @@ And it can be anything, even the window gnome opens when you save a file. It's a
 
 The guessing is the part I wanted to get rid of. In mintop, VRAM gets a box as big as the CPU's with the numbers written out, and when you press `v` the list is sorted by GPU memory, so whatever has your 3.9 GB is now sitting on the first line. Then you press `x` and it asks that app to exit (after asking you if you're sure). Some apps don't listen, and that's what the capital `X` is for.
 
-It works in the terminal on linux, windows and macOS, and once you press `q` nothing keeps running in the background. On a mac there's a catch though. macOS only gives out the total, so you'll see that the card is full but you still have to guess who did it. Yes, I know what I just said about btop.
+It works in the terminal on linux, windows and macOS, and once you press `q` nothing keeps running in the background. On a newer mac the GPU has no memory of its own and eats from the same plate as everybody else, so there `v` sorts by how much of that each app took for graphics.
 
 ## Install
 
@@ -126,16 +126,27 @@ If you liked the door, press `b` in the same list until it's back.
 
 Sometimes the driver just doesn't say how much of the GPU an app is using. I could have printed a zero there and nobody would have noticed, but then you'd skip exactly the app you were looking for. So it's a dash.
 
-You'll also see a `~` in front of some numbers, and that means it's an estimate. It happens when two processes share memory and there's no good way to tell how much belongs to whom. And if your laptop borrows RAM for graphics, that part is counted as RAM.
+You'll also see a `~` in front of some numbers, and that means it's an estimate. Processes share a lot of memory, and to split it fairly mintop has to look inside each one, which linux only allows for your own. Everybody else's stays a guess until you run it with `sudo`. And if your laptop borrows RAM for graphics, that part is counted as RAM.
 
 If you really want to know where every single number comes from, I wrote it all down in [how it measures](docs/readings.md).
 
+## When to run it as root
+
+Most of the time you don't have to. But there are things the system only tells root, and some of them are worth typing a password for.
+
+On linux the big one is the network. Without root you see the TCP traffic of your own apps, which covers most downloads. With `sudo mintop` you get UDP too, so games, calls and a lot of youtube show up, and it even catches the connections that are gone again before you could have seen them. You'll also see what everybody else's processes are doing and how many watts the CPU is pulling. Your theme comes along, so it won't suddenly look like somebody else's mintop.
+
+On windows, traffic for each app needs a terminal that was opened as administrator. If yours wasn't, the column isn't there, and when you press `n` mintop tells you why. On a mac you only need `sudo` for apps that belong to another user.
+
+As root you can also end anybody's processes, so before you confirm, mintop shows whose it is.
+
 ## What it can't do
 
-- macOS only gives the total GPU memory, nothing per app.
-- Network traffic per process only works on linux. Only TCP, and very short connections get missed.
-- On old linux kernels without `pidfd_open` (stock jetpack 4 has one of those), mintop shows processes but refuses to end them, because without that call it can't be sure it's still the same process.
-- It needs at least 58 columns and 15 rows.
+It can't know more than the driver does. Some drivers will tell you exactly how full the card is and then never say who filled it, and all mintop can do with those is say so.
+
+It also won't end the few processes your machine can't live without, not even for root, because then there's no machine left to show you anything.
+
+Small windows are fine, like a tmux split or a phone over ssh, and the numbers that matter stay on screen down to 24 columns and 6 rows. Below that we're talking about a stamp.
 
 ## Contributing
 

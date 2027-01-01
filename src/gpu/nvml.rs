@@ -1,4 +1,4 @@
-use super::Gpu;
+use super::{Gpu, pci_id, percent};
 use nvml_wrapper::{
     Device, Nvml,
     enum_wrappers::device::{Clock, TemperatureSensor},
@@ -105,12 +105,6 @@ impl Nvidia {
     }
 }
 
-fn pci_id(id: &str) -> Option<String> {
-    let (domain, slot) = id.split_once(':')?;
-    let domain = u32::from_str_radix(domain, 16).ok()?;
-    Some(format!("{domain:04x}:{}", slot.to_ascii_lowercase()))
-}
-
 fn integrated(name: &str) -> bool {
     name.split(|c: char| !c.is_ascii_alphanumeric())
         .any(|word| {
@@ -173,10 +167,6 @@ fn read_device(d: &Device<'_>, id: String, last: u64, now: u64) -> (Gpu, u64) {
         timestamp = update_load(&mut gpu, last, samples);
     }
     (gpu, timestamp)
-}
-
-fn percent(value: u32) -> Option<f64> {
-    (value <= 100).then_some(value as f64)
 }
 
 fn memory(gpu: &mut Gpu, total: u64, free: u64, reserved: Option<u64>) {

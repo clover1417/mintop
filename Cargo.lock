@@ -580,17 +580,19 @@ dependencies = [
 
 [[package]]
 name = "mintop"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64",
  "chrono",
  "ctrlc",
  "flate2",
  "libc",
+ "libloading",
  "netlink-packet-core",
  "netlink-packet-sock-diag",
  "netlink-sys",
  "nvml-wrapper",
+ "objc2",
  "objc2-core-foundation",
  "objc2-io-kit",
  "ratatui",

@@ -20,14 +20,17 @@ pub enum Field {
     Read,
     Write,
     Tcp,
+    Graphics,
 }
 use Field::*;
 
 impl Field {
-    pub const ALL: [Self; 10] = [Name, Pid, Cpu, Ram, GpuLoad, Vram, Shared, Read, Write, Tcp];
+    pub const ALL: [Self; 11] = [
+        Name, Pid, Cpu, Ram, GpuLoad, Vram, Shared, Read, Write, Tcp, Graphics,
+    ];
 
     pub fn key(self) -> char {
-        b"apcmgvidwn"[self as usize] as char
+        b"apcmgvidwnu"[self as usize] as char
     }
 
     pub fn label(self) -> &'static str {
@@ -43,7 +46,22 @@ impl Field {
             Write if cfg!(windows) => "I/O Write",
             Read => "Read",
             Write => "Write",
-            Tcp => "TCP",
+            Tcp => {
+                if cfg!(target_os = "linux") {
+                    "TCP"
+                } else {
+                    "NET"
+                }
+            }
+            Graphics => "GPU RAM",
+        }
+    }
+
+    pub fn heading(self, s: &Snapshot) -> &'static str {
+        if self == Tcp && s.net {
+            "NET"
+        } else {
+            self.label()
         }
     }
 
@@ -54,7 +72,8 @@ impl Field {
             Vram => devices.iter().any(|g| {
                 !g.shared && (g.total.is_some() || g.clients.values().any(|c| c.memory.is_some()))
             }),
-            Tcp => cfg!(target_os = "linux"),
+            Tcp => !cfg!(windows) || crate::actions::privileged(),
+            Graphics => devices.iter().any(|g| g.shared_counters),
             _ => true,
         }
     }
@@ -123,6 +142,14 @@ impl Row {
             } else {
                 GpuLoad
             };
+            if g.shared_counters {
+                for value in members
+                    .iter()
+                    .filter_map(|&i| g.shared_bytes.get(&ps[i].pid))
+                {
+                    *values[Graphics as usize].get_or_insert(0.) += *value as f64;
+                }
+            }
             let mut sum = None;
             for client in members.iter().filter_map(|&i| g.clients.get(&ps[i].pid)) {
                 if let Some(load) = client.load {

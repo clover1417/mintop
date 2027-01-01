@@ -13,6 +13,7 @@ pub struct Snapshot {
     pub networks: Vec<Network>,
     pub iface: String,
     pub processes: Vec<Process>,
+    pub net: bool,
     pub gpus: Vec<Gpu>,
 }
 
@@ -77,6 +78,8 @@ pub struct Process {
     pub cpu: Option<f64>,
     pub ram: Option<u64>,
     pub rss: bool,
+    #[cfg(target_os = "macos")]
+    pub graphics: Option<u64>,
     pub read: Option<f64>,
     pub write: Option<f64>,
     pub rx: Option<f64>,

@@ -78,7 +78,13 @@ impl Canvas<'_> {
         } else {
             let power = s.watts.map_or_else(
                 || "Package power unavailable".into(),
-                |w| format!("{w:.1} W package"),
+                |w| {
+                    if cfg!(target_os = "macos") {
+                        format!("{w:.1} W CPU")
+                    } else {
+                        format!("{w:.1} W package")
+                    }
+                },
             );
             lines.push(Text(
                 format!(
@@ -141,7 +147,16 @@ impl Canvas<'_> {
         if s.drives.is_empty() && s.volumes.is_empty() {
             lines.push(Text("No drives reported".into(), self.theme.quiet));
         }
+        let short = |v: Option<f64>| compact::short(v.map(|n| n as u64));
         for d in &s.drives {
+            if self.rect.width < 52 {
+                lines.push(Text(d.name.clone(), self.theme.vram));
+                lines.push(Text(
+                    format!("R {}/s  W {}/s", short(d.read), short(d.write)),
+                    self.theme.text,
+                ));
+                continue;
+            }
             if !cfg!(target_os = "linux") {
                 lines.push(Text(
                     format!(
@@ -205,6 +220,14 @@ impl Canvas<'_> {
             } else {
                 "  "
             };
+            if self.rect.width < 52 {
+                lines.push(Text(format!("{mark}{}", n.name), self.theme.download));
+                lines.push(Text(
+                    format!("↓ {}/s  ↑ {}/s", short(n.rx), short(n.tx)),
+                    self.theme.text,
+                ));
+                continue;
+            }
             let kind = match n.physical {
                 Some(true) => "physical",
                 Some(false) => "virtual",
@@ -222,7 +245,7 @@ impl Canvas<'_> {
         }
         lines.push(Space);
 
-        if !s.drives.is_empty() || !s.networks.is_empty() {
+        if self.rect.width >= 52 && (!s.drives.is_empty() || !s.networks.is_empty()) {
             lines.push(Section(
                 "Transfer history",
                 "60s    ·    top scale per graph".into(),

@@ -1,8 +1,13 @@
 use super::*;
 use sysinfo::{Disks, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
+#[cfg_attr(windows, path = "windows_energy.rs")]
+#[cfg_attr(target_os = "macos", path = "macos_energy.rs")]
+mod energy;
+
 #[derive(Default)]
 pub(super) struct Hardware {
+    energy: std::cell::OnceCell<Option<energy::Meter>>,
     system: Option<System>,
     disks: Option<Disks>,
     io: HashMap<IoSource, [u64; 2]>,
@@ -11,12 +16,18 @@ pub(super) struct Hardware {
     sensors: Option<sysinfo::Components>,
     #[cfg(windows)]
     processors: super::windows_cpu::Processors,
+    #[cfg(windows)]
+    private: Option<PrivateSet>,
 }
 
 impl Hardware {
     pub(super) fn sample(&mut self, elapsed: f64) -> Snapshot {
         let mut s = Snapshot::default();
         self.storage(&mut s, elapsed);
+        self.energy.get_or_init(energy::Meter::open);
+        if let Some(Some(meter)) = self.energy.get_mut() {
+            s.watts = meter.sample(elapsed);
+        }
         if self.system.is_none() {
             self.system = System::new().ok();
         }
@@ -82,6 +93,8 @@ impl Hardware {
         );
         #[cfg(windows)]
         let counts = thread_counts();
+        #[cfg(windows)]
+        let private = self.private.get_or_insert_with(PrivateSet::new).read();
         let mut current = HashMap::with_capacity(system.processes().len());
         for (&pid, p) in system.processes() {
             let pid = pid.as_u32();
@@ -123,10 +136,18 @@ impl Hardware {
             #[cfg(windows)]
             {
                 task.threads = counts.get(&pid).copied();
+                if let Some(&value) = private.get(&pid) {
+                    task.ram = Some(value);
+                    task.rss = false;
+                }
             }
             #[cfg(target_os = "macos")]
             {
                 task.threads = thread_count(pid);
+                let (footprint, graphics) = crate::gpu::memory(pid);
+                task.rss = footprint.is_none();
+                task.ram = footprint.or(task.ram);
+                task.graphics = graphics;
             }
             s.processes.push(task);
             current.insert(key, totals);
@@ -331,4 +352,76 @@ fn thread_count(pid: u32) -> Option<u32> {
         }
     }
     None
+}
+
+#[cfg(windows)]
+struct PrivateSet(
+    Option<(
+        crate::pdh::Query,
+        windows::Win32::System::Performance::PDH_HCOUNTER,
+        windows::Win32::System::Performance::PDH_HCOUNTER,
+    )>,
+);
+
+#[cfg(windows)]
+impl PrivateSet {
+    fn new() -> Self {
+        let counters = || {
+            let query = crate::pdh::Query::new()?;
+            let pid = query.add(r"\Process(*)\ID Process")?;
+            let bytes = query.add(r"\Process(*)\Working Set - Private")?;
+            Some((query, pid, bytes))
+        };
+        Self(counters())
+    }
+    fn read(&self) -> HashMap<u32, u64> {
+        #[cfg(test)]
+        let start = std::time::Instant::now();
+        let mut result = HashMap::new();
+        // Copies of a program share one instance name, so match the two arrays
+        // by position. Both come from the same collection, in the same order.
+        if let Some((query, pids, bytes)) = &self.0
+            && query.collect()
+            && let Some(pids) = query.try_values(*pids)
+            && let Some(bytes) = query.try_values(*bytes)
+            && pids.len() == bytes.len()
+        {
+            for ((name, pid), (other, value)) in pids.into_iter().zip(bytes) {
+                if name == other && pid > 0. && value >= 0. {
+                    result.insert(pid as u32, value as u64);
+                }
+            }
+        }
+        #[cfg(test)]
+        eprintln!(
+            "{} private working sets: {:?}",
+            result.len(),
+            start.elapsed()
+        );
+        result
+    }
+}
+
+#[cfg(all(test, windows))]
+#[test]
+#[ignore = "reads live Windows performance counters"]
+fn every_copy_of_a_program_has_its_own_ram() {
+    let mut copies: Vec<_> = (0..3)
+        .map(|_| {
+            std::process::Command::new("ping")
+                .args(["-n", "20", "127.0.0.1"])
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let ram = PrivateSet::new().read();
+    for child in &mut copies {
+        let _ = child.kill();
+        child.wait().unwrap();
+    }
+    for child in &copies {
+        assert!(ram.get(&child.id()).is_some_and(|&n| n > 0), "{ram:?}");
+    }
 }

@@ -484,6 +484,14 @@ impl Canvas<'_> {
                 details = format!("{clock}  Enc {enc}  Dec {dec}");
             }
         }
+        for (label, mhz) in [("VRAM", g.memory_clock), ("Video", g.video_clock)] {
+            if let Some(value) = mhz {
+                let extra = format!("   {label} {value:.0} MHz");
+                if width(&prefix) + width(&details) + width(&extra) <= w - 7 {
+                    details += &extra;
+                }
+            }
+        }
         let icon = self.icon("\u{f0fb2}  ", "");
         self.put(
             2,
@@ -634,6 +642,35 @@ mod tests {
         let mut buf = Buffer::empty(Rect::new(0, 0, 80, 24));
         let detail = &canvas(&mut buf).metrics(&view, 0, 33, false)[0].detail;
         assert!(detail.ends_with("1 thread"), "{detail}");
+    }
+
+    #[test]
+    fn gpu_clocks_leave_room_for_the_codec_readings() {
+        let mut view = View::default();
+        view.s.gpus.push(Gpu {
+            name: "MTT S80".into(),
+            clock: Some(1800.),
+            memory_clock: Some(1400.),
+            video_clock: Some(720.),
+            encoder: Some(12.),
+            decoder: Some(37.),
+            client_status: "No per-process counters reported".into(),
+            ..Gpu::default()
+        });
+        for w in [58, 100] {
+            let mut buf = Buffer::empty(Rect::new(0, 0, w, 15));
+            canvas(&mut buf).gpu_overview(&view, "");
+            let text: String = buf.content.iter().map(|c| c.symbol()).collect();
+            for reading in ["1800 MHz", "12%", "37%", "No per-process counters reported"] {
+                assert!(text.contains(reading), "{text}");
+            }
+            if w == 100 {
+                assert!(
+                    text.contains("VRAM 1400 MHz") && text.contains("Video 720 MHz"),
+                    "{text}"
+                );
+            }
+        }
     }
 
     #[test]

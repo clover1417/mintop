@@ -9,6 +9,7 @@ mod iokit;
 mod machine;
 mod model;
 mod monitor;
+mod network;
 #[cfg(windows)]
 mod pdh;
 mod presets;
@@ -126,59 +127,63 @@ fn run(terminal: &mut Terminal<CrosstermBackend<Output>>, ui: &mut ui::Ui) -> io
             }
         }
     });
-    let mut dirty = true;
-    while !quit.load(Ordering::Relaxed) && terminal_connected() {
-        match rx.try_recv() {
-            Ok(sample) => {
-                app.update(sample);
-                dirty |= app.frozen.is_none();
+    let result = (|| {
+        let mut dirty = true;
+        while !quit.load(Ordering::Relaxed) && terminal_connected() {
+            match rx.try_recv() {
+                Ok(sample) => {
+                    app.update(sample);
+                    dirty |= app.frozen.is_none();
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    return Err(io::Error::other("sampling thread exited"));
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
             }
-            Err(mpsc::TryRecvError::Disconnected) => {
-                return Err(io::Error::other("sampling thread exited"));
+            if dirty {
+                terminal.draw(|f| ui.draw(f, &mut app))?;
+                ui.flush()?;
+                dirty = false;
             }
-            Err(mpsc::TryRecvError::Empty) => {}
+            let ev = match events.recv_timeout(Duration::from_millis(80)) {
+                Ok(Ok(Input::Event(ev))) => ev,
+                #[cfg(unix)]
+                Ok(Ok(Input::Colors(colors))) => {
+                    dirty |= app.appearance.update_colors(&colors);
+                    continue;
+                }
+                Ok(Err(e)) => return Err(e),
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    return Err(io::Error::other("input thread exited"));
+                }
+            };
+            match ev {
+                Event::Mouse(m)
+                    if matches!(
+                        m.kind,
+                        MouseEventKind::Moved | MouseEventKind::Drag(_) | MouseEventKind::Up(_)
+                    ) =>
+                {
+                    continue;
+                }
+                Event::Resize(..) => ui.clear()?,
+                _ => {}
+            }
+            if app.event(ev) {
+                break;
+            }
+            dirty = true;
         }
-        if dirty {
-            terminal.draw(|f| ui.draw(f, &mut app))?;
-            ui.flush()?;
-            dirty = false;
-        }
-        let ev = match events.recv_timeout(Duration::from_millis(80)) {
-            Ok(Ok(Input::Event(ev))) => ev,
-            #[cfg(unix)]
-            Ok(Ok(Input::Colors(colors))) => {
-                dirty |= app.appearance.update_colors(&colors);
-                continue;
-            }
-            Ok(Err(e)) => return Err(e),
-            Err(mpsc::RecvTimeoutError::Timeout) => continue,
-            Err(mpsc::RecvTimeoutError::Disconnected) => {
-                return Err(io::Error::other("input thread exited"));
-            }
-        };
-        match ev {
-            Event::Mouse(m)
-                if matches!(
-                    m.kind,
-                    MouseEventKind::Moved | MouseEventKind::Drag(_) | MouseEventKind::Up(_)
-                ) =>
-            {
-                continue;
-            }
-            Event::Resize(..) => ui.clear()?,
-            _ => {}
-        }
-        if app.event(ev) {
-            break;
-        }
-        dirty = true;
-    }
+        Ok(())
+    })();
     drop(events);
     drop(rx);
     drop(stop);
     worker
         .join()
-        .map_err(|_| io::Error::other("sampling thread failed"))
+        .map_err(|_| io::Error::other("sampling thread failed"))?;
+    result
 }
 
 fn interactive() -> io::Result<()> {
@@ -211,6 +216,11 @@ fn interactive() -> io::Result<()> {
     } else {
         Ok(())
     }
+}
+
+#[cfg(test)]
+fn skipped(reason: impl std::fmt::Display) {
+    let _ = writeln!(io::stderr(), "Skipping {reason}");
 }
 
 fn main() -> ExitCode {

@@ -172,6 +172,8 @@ impl Canvas<'_> {
             let adapters = devices(&app.view().s, app.page, &app.device);
             if Field::Vram.available(adapters) {
                 keys.push(("v", "VRAM", 'v'));
+            } else if Field::Graphics.available(adapters) {
+                keys.push(("v", "GPU RAM", 'v'));
             } else if !adapters.is_empty() {
                 keys.push(("g", "GPU", 'g'));
             } else {
@@ -322,7 +324,17 @@ impl Canvas<'_> {
         self.right(r.right() - 2, y, 12, mode, t.accent);
         self.hits
             .push((Rect::new(x, y, w - 4, 1), Action::Background));
-        self.put(x, y + 1, w - 4, "↑↓ Move    Enter Save   Esc Back", t.quiet);
+        self.put(
+            x,
+            y + 1,
+            w - 4,
+            if a.borrowed {
+                "↑↓ Move    Enter Use    Esc Back"
+            } else {
+                "↑↓ Move    Enter Save   Esc Back"
+            },
+            t.quiet,
+        );
     }
 
     pub(super) fn dialog(&mut self, app: &App) {
@@ -337,6 +349,9 @@ impl Canvas<'_> {
             };
             let limit = ((w - 4).min(76) - 4) as usize;
             let mut lines = vec![format!("Processes: {}    PIDs:", prompt.targets.len())];
+            if let Some(owner) = prompt.foreign_owner.as_deref() {
+                lines.insert(0, format!("Owner: {owner}"));
+            }
             let mut ids = String::new();
             for (i, p) in prompt.targets.iter().enumerate() {
                 let next = p.pid.to_string();
@@ -385,23 +400,39 @@ impl Canvas<'_> {
                     "CPU  {:<10}  RAM  {}  {}",
                     pct(p.cpu),
                     bytes(p.ram),
-                    if p.rss { "resident" } else { "PSS" }
+                    if p.rss {
+                        "resident"
+                    } else if cfg!(windows) {
+                        "private"
+                    } else if cfg!(target_os = "macos") {
+                        "footprint"
+                    } else {
+                        "PSS"
+                    }
                 ),
                 format!("Read {:<10}  Write  {}", rate(p.read), rate(p.write)),
             ];
-            if cfg!(target_os = "linux") {
-                lines.push(format!("TCP  ↓ {}    ↑ {}", rate(p.rx), rate(p.tx)));
+            if Field::Tcp.available(&s.gpus) {
+                lines.push(format!(
+                    "{}  ↓ {}    ↑ {}",
+                    Field::Tcp.heading(s),
+                    rate(p.rx),
+                    rate(p.tx)
+                ));
             }
             for g in &s.gpus {
                 if live.is_some()
-                    && let Some(c) = g.clients.get(&p.pid)
+                    && (g.clients.contains_key(&p.pid) || g.shared_bytes.contains_key(&p.pid))
                 {
-                    let mem = if g.shared {
+                    let load = g.clients.get(&p.pid).and_then(|c| c.load);
+                    let mem = if g.shared_counters {
+                        format!("{} shared", bytes(g.shared_bytes.get(&p.pid).copied()))
+                    } else if g.shared {
                         "shared RAM".into()
                     } else {
-                        bytes(c.memory)
+                        bytes(g.clients.get(&p.pid).and_then(|c| c.memory))
                     };
-                    lines.push(format!("{}   {mem}   {}", pct(c.load), g.name));
+                    lines.push(format!("{}   {mem}   {}", pct(load), g.name));
                 }
             }
             (
@@ -417,7 +448,7 @@ impl Canvas<'_> {
         } else {
             let adapters = devices(&app.view().s, app.page, &app.device);
             let mut sorts = String::from("Sort:  c CPU   m RAM");
-            for field in [Field::GpuLoad, Field::Vram, Field::Shared] {
+            for field in [Field::GpuLoad, Field::Vram, Field::Shared, Field::Graphics] {
                 if field.available(adapters) {
                     sorts += &format!("   {} {}", field.key(), field.label());
                 }
@@ -433,12 +464,14 @@ impl Canvas<'_> {
                 }
                 .into(),
                 sorts,
-                if cfg!(target_os = "linux") {
-                    "       d Read  w Write  n TCP    a Name  p PID"
+                if !Field::Tcp.available(adapters) {
+                    "d Read  w Write  a Name  p PID  n NET (admin)".into()
                 } else {
-                    "       d Read  w Write    a Name  p PID"
-                }
-                .into(),
+                    format!(
+                        "       d Read  w Write  n {}    a Name  p PID",
+                        Field::Tcp.heading(&app.view().s)
+                    )
+                },
                 if cfg!(windows) {
                     "x Close window    X Force kill    Ctrl+y Confirm"
                 } else {
@@ -449,8 +482,22 @@ impl Canvas<'_> {
                 String::new(),
                 "RAM: ~ includes resident memory estimates.".into(),
             ];
-            if cfg!(target_os = "linux") {
-                lines.push("TCP: non-loopback sent + received bytes/s.".into());
+            if cfg!(windows) && !crate::actions::privileged() {
+                lines[1] = "n NET needs mintop running as administrator".into();
+                lines[8] = "↑↓ Move   PgUp/PgDn Page   Home/End First/last".into();
+            } else if cfg!(target_os = "linux")
+                && !app.view().s.net
+                && !crate::actions::privileged()
+            {
+                lines[5] = "d Read w Write n TCP a Name p PID   sudo adds UDP".into();
+                lines.push("sudo: short connections, power, all users' tasks".into());
+            } else if cfg!(target_os = "macos") && !crate::actions::privileged() {
+                lines[5] = "d Read w Write n NET a Name p PID  sudo: all users".into();
+                lines.push("sudo: read and end more users' tasks.".into());
+            } else if cfg!(target_os = "linux") && !app.view().s.net {
+                lines.push("TCP only: kernel network hooks unavailable.".into());
+            } else {
+                lines.push("NET: TCP + UDP bytes/s, excluding loopback.".into());
             }
             lines.push("Graphs: 60s peaks. A dash means no reading.".into());
             (

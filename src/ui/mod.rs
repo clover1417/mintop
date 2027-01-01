@@ -1,5 +1,6 @@
 mod charts;
 mod chrome;
+mod compact;
 mod leaf;
 mod plots;
 mod system;
@@ -214,10 +215,13 @@ impl Ui {
             overlay: app.overlay() && !app.appearance.open(),
         };
         c.fill(rect, c.surface(theme.background));
-        app.compact = w < 58 || h < 15;
-        if app.compact {
+        app.narrow = w < 58;
+        app.too_small = w < 24 || h < 6;
+        if app.too_small {
             app.confirm = None;
-            c.put(0, 0, w, "mintop · resize to at least 58 × 15", theme.vram);
+            c.put(0, 0, w, "Resize to 24 × 6", theme.vram);
+        } else if app.narrow || h < 15 {
+            c.small(app);
         } else if app.view().clock.is_empty() {
             let end = c.brand();
             c.put(end + 3, 0, w - end - 3, "Reading sensors…", theme.accent);
@@ -259,7 +263,7 @@ impl Ui {
         }
         self.plots.next = c.plots;
         app.hits = c.hits;
-        if app.filtering && !app.compact {
+        if app.filtering && !app.too_small {
             f.set_cursor_position(((3 + width(&app.table.filter)).min(w - 1), h - 1));
         }
     }

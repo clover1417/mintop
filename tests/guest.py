@@ -34,7 +34,12 @@ def run(options, directory):
     arm = kind == "arm64"
     source = options.binary.read_bytes()
     payload = directory / "payload.raw"
-    payload.write_bytes(source + bytes(-len(source) % 512))
+    data = source + bytes(-len(source) % 512)
+    if options.checks:
+        checks = options.checks.read_bytes()
+        offset = len(data) // 512
+        data += checks + bytes(-len(checks) % 512)
+    payload.write_bytes(data)
     args = [
         "-nodefaults",
         "-display",
@@ -66,6 +71,8 @@ def run(options, directory):
             "-drive",
             f"if=pflash,unit=1,format=raw,snapshot=on,file={drive(options.vars)}",
         ]
+    elif options.tcg:
+        args += ["-machine", "q35", "-cpu", "max", "-accel", "tcg,thread=single"]
     else:
         args += ["-machine", "q35", "-cpu", "host", "-accel", "kvm"]
     for _ in range(adapters):
@@ -87,7 +94,7 @@ def run(options, directory):
         "Virtio GPUs:",
         adapters,
         "accelerator:",
-        "TCG" if arm else "KVM",
+        "TCG" if arm or options.tcg else "KVM",
         flush=True,
     )
     p = pexpect.spawn(cmd, args, timeout=480, encoding=None, echo=False)
@@ -249,6 +256,37 @@ def run(options, directory):
             "if ! grep -q '^longworker-name' /proc/[0-9]*/comm 2>/dev/null; then echo 'child gone'; fi"
         )
         check("child gone" in ended, "worker no longer present in guest procfs")
+        if options.checks:
+            sh(
+                f"dd if=/dev/vdb bs=512 skip={offset} status=none | head -c {len(checks)} >/tmp/checks; chmod 755 /tmp/checks"
+            )
+            check(
+                hashlib.sha256(checks).hexdigest() in sh("sha256sum /tmp/checks"),
+                "exact test binary SHA-256",
+            )
+            # A real non-loopback peer with no route out of the guest.
+            sh(
+                "ip netns add peer && ip link add v0 type veth peer name v1 && "
+                "ip link set v1 netns peer && ip addr add 192.0.2.2/24 dev v0 && "
+                "ip link set v0 up && ip -n peer addr add 192.0.2.1/24 dev v1 && "
+                "ip -n peer link set v1 up"
+            )
+            sh(
+                "ip netns exec peer python3 -c 'import socket; "
+                's=socket.create_server(("192.0.2.1",39188)); '
+                'exec("for _ in range(2):\\n c,_=s.accept(); '
+                "c.sendall(c.recv(32768,socket.MSG_WAITALL)); c.close()\")' "
+                "</dev/null >/tmp/peer.log 2>&1 &"
+            )
+            result = sh(
+                "MINTOP_TEST_PEER=192.0.2.1:39188 /tmp/checks --include-ignored "
+                "--test-threads=1 --nocapture actions:: network:: config::elevated; "
+                "echo checks=$?; cat /tmp/peer.log"
+            )
+            check(
+                "checks=0" in result and "short_tcp PID" in result and "6391" in result,
+                "root UDP, short flows, sendfile, loopback, cleanup and process actions",
+            )
         sh("stty size; echo VM_DONE")
         send("systemctl poweroff")
         p.expect(pexpect.EOF, timeout=100)
@@ -267,6 +305,8 @@ def main():
     parser.add_argument(
         "image", type=Path, help="Debian 12 nocloud qcow2 image for this profile"
     )
+    parser.add_argument("--checks", type=Path, help="Rust tests built for the guest")
+    parser.add_argument("--tcg", action="store_true", help="use TCG without KVM")
     parser.add_argument("--efi", type=Path, help="AArch64 EDK2 firmware")
     parser.add_argument(
         "--vars", type=Path, help="AArch64 EDK2 variable store template"

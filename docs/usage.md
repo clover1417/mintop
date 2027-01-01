@@ -1,6 +1,8 @@
 # Using mintop
 
-Run `mintop` in a UTF-8 terminal with at least 58 columns and 15 rows. A wider terminal shows more disk and network columns.
+Run `mintop` in a UTF-8 terminal. From 58 columns and 15 rows on you get the full layout, and a wider terminal shows more disk and network columns.
+
+In a smaller window the boxes and charts go away, and what stays is the list with VRAM and the column you sorted by, under one line with the totals. All the keys still work. It fits down to 24 columns and 6 rows.
 
 There are three pages. **Tasks** has your apps and processes, **System** is the machine itself. **GPU** shows each graphics adapter with the programs using it.
 
@@ -31,14 +33,15 @@ Press the same key again to reverse the order.
 
 | Key | Sorts by |
 | --- | --- |
-| `v` | Dedicated GPU memory |
+| `v` | Dedicated GPU memory. On a mac without any, memory used for graphics |
+| `u` | RAM used for graphics, on macs and on windows with an integrated GPU |
 | `g` | GPU activity |
 | `i` | Integrated GPU activity, on machines that have both kinds |
 | `c` | CPU |
 | `m` | RAM |
 | `d` | Disk reads |
 | `w` | Disk writes |
-| `n` | TCP traffic, linux only |
+| `n` | Network traffic. Called TCP when that's all mintop can see |
 | `a` | Name |
 | `p` | PID |
 
@@ -48,11 +51,27 @@ Sorting by something hidden brings its column into view. On windows, reads and w
 
 `[` and `]` move between adapters. On Tasks this changes the charts. On GPU it also narrows the list to programs using that adapter. Press `3` again to see everything.
 
+## Running it as root
+
+mintop works as a normal user. Root or administrator gets you more:
+
+| System | How | What you get |
+| --- | --- | --- |
+| linux | `sudo mintop` | UDP and very short connections, CPU power, and the memory, disk, network and GPU numbers of other users' processes |
+| windows | Open the terminal as administrator | Network traffic for each app |
+| macOS | `sudo mintop` | The numbers of apps that belong to other users |
+
+On linux, UDP and the short connections need kernel 5.10 or newer and cgroup v2, which every current distro has. If the kernel refuses, the column goes back to TCP.
+
+With `sudo` or `doas`, mintop uses the theme and settings of the user who typed the command, unless root has settings of its own. It only reads them, so a theme you pick there isn't saved.
+
 ## Ending a process
 
 `x` asks the selected app to exit. `X` forces it. mintop then asks you to confirm with `y` on linux and macOS, or `Ctrl+y` on windows. Any other key cancels.
 
 Before it acts, mintop checks the owner, start time and executable again, so a PID that was reused in the meantime is left alone.
+
+You can end your own processes. As root or administrator you can end everybody's, and the question then names the owner. mintop never ends itself, PID 1, kernel threads or the processes windows marks as critical.
 
 ## Themes
 

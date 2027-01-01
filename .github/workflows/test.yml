@@ -52,7 +52,24 @@ jobs:
           rustup default stable
           cargo fmt --check
           cargo clippy --locked --all-targets --target "$TARGET" -- -D warnings
-          cargo test --locked --target "$TARGET" -- --include-ignored
+          if [[ "$RUNNER_OS" != Linux ]]; then export MINTOP_TEST_PEER=deb.debian.org:80; fi
+          cargo test --locked --target "$TARGET" -- --include-ignored --nocapture --test-threads=1
+      - name: Privileged readings and process actions
+        if: runner.os != 'Windows' && !startsWith(matrix.target, 'armv7')
+        run: |
+          checks=$(cargo test --locked --target "$TARGET" --no-run --message-format=json |
+            python -c 'import sys,json; print(next(item["executable"] for item in map(json.loads, sys.stdin) if item.get("executable") and item["profile"]["test"]))')
+          sudo "$checks" --include-ignored --nocapture --test-threads=1 \
+            actions::tests::root_can config::elevated network:: monitor::tests::live_devices
+          if [[ "$TARGET" == x86_64-unknown-linux-gnu ]]; then
+            strip -o guest-checks "$checks"
+          fi
+      - if: matrix.id == 'linux-x86_64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: debian-checks
+          path: guest-checks
+          if-no-files-found: error
       - run: |
           python tools/build.py --target "$TARGET"
           exe=mintop
@@ -123,6 +140,10 @@ jobs:
         with:
           name: deliver-linux-${{ matrix.profile == 'arm64' && 'aarch64' || 'x86_64' }}
           path: packages
+      - if: matrix.profile == 'dual'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: debian-checks
       - env:
           PROFILE: ${{ matrix.profile }}
         run: |
@@ -130,6 +151,7 @@ jobs:
           sudo apt-get install -y acl python3-pexpect python3-pyte qemu-system-gui qemu-system-x86 qemu-system-arm qemu-efi-aarch64
           arch=amd64
           args=()
+          if [[ "$PROFILE" == dual ]]; then args=(--checks guest-checks); fi
           if [[ "$PROFILE" == arm64 ]]; then
             arch=arm64
             args=(--efi /usr/share/AAVMF/AAVMF_CODE.fd --vars /usr/share/AAVMF/AAVMF_VARS.fd)

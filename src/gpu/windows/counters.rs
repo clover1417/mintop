@@ -89,6 +89,27 @@ fn activity(gpus: &mut Adapters, readings: Vec<(String, f64)>) {
     }
 }
 
+pub(super) fn shared_memory(gpus: &mut Adapters, readings: Vec<(String, f64)>) {
+    for (name, value) in readings {
+        if let Some(Instance {
+            pid: Some(pid),
+            luid,
+            ..
+        }) = parse(&name)
+            && let Some(gpu) = gpus.get_mut(&luid)
+            && gpu.shared
+            && value >= 0.
+        {
+            gpu.shared_counters = true;
+            *gpu.shared_bytes.entry(pid).or_default() += value as u64;
+            if value > 0. || gpu.clients.contains_key(&pid) {
+                gpu.client_status.clear();
+                gpu.clients.entry(pid).or_default();
+            }
+        }
+    }
+}
+
 pub(super) fn memory(gpus: &mut Adapters, readings: Vec<(String, f64)>) {
     for (name, value) in readings {
         let Some(instance) = parse(&name) else {
@@ -127,6 +148,8 @@ pub(super) fn merge(adapters: Adapters, nvidia: Vec<Gpu>) -> Vec<Gpu> {
                 gpu.client_status.clear();
             }
             gpu.shared |= dxgi.shared;
+            gpu.shared_counters = dxgi.shared_counters;
+            gpu.shared_bytes = dxgi.shared_bytes;
             if gpu.shared {
                 gpu.total = None;
                 gpu.used = None;
@@ -154,6 +177,24 @@ pub(super) fn merge(adapters: Adapters, nvidia: Vec<Gpu>) -> Vec<Gpu> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_allocations_never_become_vram() {
+        let mut devices = Adapters::from([(
+            (0, 1),
+            Gpu {
+                shared: true,
+                ..Default::default()
+            },
+        )]);
+        shared_memory(
+            &mut devices,
+            vec![("pid_17_luid_0x0_0x1_phys_0".into(), 1024.)],
+        );
+        let g = &devices[&(0, 1)];
+        assert_eq!(g.shared_bytes[&17], 1024);
+        assert_eq!(g.clients[&17].memory, None);
+    }
 
     #[test]
     fn clients_distinguish_unavailable_partial_and_empty_counters() {

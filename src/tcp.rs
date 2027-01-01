@@ -4,7 +4,7 @@ use netlink_packet_core::{
 };
 use netlink_packet_sock_diag::{
     SockDiagMessage,
-    constants::{AF_INET, AF_INET6, IPPROTO_TCP},
+    constants::{AF_INET, AF_INET6, IPPROTO_TCP, IPPROTO_UDP},
     inet::{ExtensionFlags, InetRequest, SocketId, StateFlags, nlas::Nla},
 };
 use netlink_sys::{Socket, SocketAddr, protocols::NETLINK_SOCK_DIAG};
@@ -31,7 +31,12 @@ fn tcp_bytes(info: &[u8]) -> Option<(u64, u64)> {
     Some((rx, tx))
 }
 
-fn sockets(family: u8, mut visit: impl FnMut([u8; 8], u32, u64, u64)) -> io::Result<()> {
+fn sockets(
+    family: u8,
+    protocol: u8,
+    counters: bool,
+    mut visit: impl FnMut([u8; 8], u32, u64, u64),
+) -> io::Result<()> {
     let mut socket = Socket::new(NETLINK_SOCK_DIAG)?;
     socket.bind_auto()?;
     socket.connect(&SocketAddr::new(0, 0))?;
@@ -41,9 +46,17 @@ fn sockets(family: u8, mut visit: impl FnMut([u8; 8], u32, u64, u64)) -> io::Res
         header,
         SockDiagMessage::InetRequest(InetRequest {
             family,
-            protocol: IPPROTO_TCP,
-            extensions: ExtensionFlags::INFO,
-            states: StateFlags::all() - StateFlags::LISTEN - StateFlags::TIME_WAIT,
+            protocol,
+            extensions: if counters {
+                ExtensionFlags::INFO
+            } else {
+                ExtensionFlags::empty()
+            },
+            states: if protocol == IPPROTO_TCP {
+                StateFlags::all() - StateFlags::LISTEN - StateFlags::TIME_WAIT
+            } else {
+                StateFlags::all()
+            },
             socket_id: if family == AF_INET {
                 SocketId::new_v4()
             } else {
@@ -77,6 +90,10 @@ fn sockets(family: u8, mut visit: impl FnMut([u8; 8], u32, u64, u64)) -> io::Res
                     if inode == 0 || id.destination_address.to_canonical().is_loopback() {
                         continue;
                     }
+                    if !counters {
+                        visit(id.cookie, inode, 0, 0);
+                        continue;
+                    }
                     for attr in response.nlas {
                         if let Nla::TcpInfo(info) = attr
                             && let Some((rx, tx)) = tcp_bytes(&info)
@@ -92,12 +109,24 @@ fn sockets(family: u8, mut visit: impl FnMut([u8; 8], u32, u64, u64)) -> io::Res
     }
 }
 
+pub fn cookies() -> HashMap<String, u64> {
+    let mut result = HashMap::new();
+    for family in [AF_INET, AF_INET6] {
+        for protocol in [IPPROTO_TCP, IPPROTO_UDP] {
+            let _ = sockets(family, protocol, false, |cookie, inode, _, _| {
+                result.insert(format!("socket:[{inode}]"), u64::from_ne_bytes(cookie));
+            });
+        }
+    }
+    result
+}
+
 impl Tcp {
     pub fn sample(&mut self, elapsed: f64) -> HashMap<String, (f64, f64)> {
         let mut current = HashMap::new();
         let mut rates = HashMap::new();
         for family in [AF_INET, AF_INET6] {
-            let _ = sockets(family, |cookie, inode, rx, tx| {
+            let _ = sockets(family, IPPROTO_TCP, true, |cookie, inode, rx, tx| {
                 current.insert(cookie, (rx, tx));
                 if let Some(&(old_rx, old_tx)) = self.previous.get(&cookie)
                     && rx >= old_rx

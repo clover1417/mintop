@@ -115,6 +115,28 @@ fn refresh_pss(
     }
 }
 
+fn pss(pid: u32) -> Option<u64> {
+    let dir = PathBuf::from(format!("/proc/{pid}"));
+    match fs::read_to_string(dir.join("smaps_rollup")) {
+        Ok(data) => field(&data, "Pss")?.checked_mul(1024),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            // Older kernels publish a separate Pss line for every mapping.
+            use std::io::BufRead;
+            let file = fs::File::open(dir.join("smaps")).ok()?;
+            let mut total = None;
+            for line in std::io::BufReader::new(file).split(b'\n') {
+                let line = line.ok()?;
+                if line.starts_with(b"Pss:") {
+                    let kb = field(std::str::from_utf8(&line).ok()?, "Pss")?;
+                    total = Some(kb.checked_add(total.unwrap_or_default())?);
+                }
+            }
+            total?.checked_mul(1024)
+        }
+        _ => None,
+    }
+}
+
 impl Tasks {
     pub(super) fn sample(&mut self, total: Option<u64>, elapsed: f64) -> Vec<Process> {
         // SAFETY: sysconf takes only a constant selector and returns a value.
@@ -151,9 +173,7 @@ impl Tasks {
             records.push(cur);
             tasks.push(p);
         }
-        refresh_pss(&mut tasks, &mut records, self.epoch, PSS_BUDGET, |pid| {
-            field(&read(format!("/proc/{pid}/smaps_rollup")), "Pss")?.checked_mul(1024)
-        });
+        refresh_pss(&mut tasks, &mut records, self.epoch, PSS_BUDGET, pss);
         self.last = tasks
             .iter()
             .map(|p| (p.pid, p.start))

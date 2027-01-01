@@ -248,6 +248,7 @@ fn long_prompt_shows_whole_pids_and_requires_explicit_confirmation() {
     let mut app = App::default();
     app.update(fixture());
     app.confirm = Some(crate::app::Confirm {
+        foreign_owner: None,
         force: false,
         title: "jobs".into(),
         targets: (0..100)
@@ -274,6 +275,7 @@ fn long_prompt_shows_whole_pids_and_requires_explicit_confirmation() {
     )));
     assert!(app.confirm.is_none() && app.message.is_empty());
     app.confirm = Some(crate::app::Confirm {
+        foreign_owner: None,
         force: false,
         title: "test".into(),
         targets: vec![],
@@ -917,4 +919,98 @@ fn cold_start_replaces_paused_kitty_images_and_respects_picker_choices() {
     assert!(app.appearance.transparent);
     assert_eq!(std::fs::read(path).unwrap(), saved);
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn split_panes_keep_the_sort_key_vram_and_controls() {
+    let mut app = App::default();
+    let mut s = fixture();
+    s.net = true;
+    s.processes[0].tx = Some(65536.);
+    s.processes[0].rss = true;
+    s.processes.push(Process {
+        name: "second".into(),
+        pid: 53,
+        ..Default::default()
+    });
+    app.update(s);
+    assert!(paint(&mut app, 23, 6, false).contains("Resize"));
+    assert!(paint(&mut app, 58, 5, false).contains("Resize"));
+    for (w, h) in [(24, 6), (25, 7), (35, 15), (57, 14), (58, 14), (120, 6)] {
+        for key in ['c', 'm', 'v', 'p', 'd', 'w', 'g', 'n'] {
+            press(&mut app, key);
+            let text = paint(&mut app, w, h, false);
+            if key == 'n' && !Field::Tcp.available(&[]) {
+                assert!(text.contains("admin"), "{text}");
+                continue;
+            }
+            assert!(text.contains("kitty") && text.contains("VRAM"), "{text}");
+            let heading = app.table.sort.heading(&app.live.s);
+            assert!(text.contains(heading.trim_start_matches("I/O ")), "{text}");
+            if key == 'n' && w == 24 {
+                assert!(text.contains("64K/s"), "{text}");
+            }
+        }
+    }
+    app.event(Event::Key(KeyCode::Home.into()));
+    app.event(Event::Key(KeyCode::Down.into()));
+    assert_eq!(app.table.cursor, 1);
+    for c in "/kitty".chars() {
+        press(&mut app, c);
+    }
+    assert!(paint(&mut app, 24, 6, true).contains("kitty"));
+    app.event(Event::Key(KeyCode::Enter.into()));
+    assert_eq!(app.table.rows.len(), 1);
+    app.event(Event::Key(KeyCode::Enter.into()));
+    let details = paint(&mut app, 24, 6, false);
+    assert!(
+        details.contains("PID 42") && details.contains("~50M"),
+        "{details}"
+    );
+    app.event(Event::Key(KeyCode::Esc.into()));
+    app.confirm = Some(crate::app::Confirm {
+        force: false,
+        title: "kitty".into(),
+        targets: vec![app.live.s.processes[0].clone()],
+        foreign_owner: Some("someone".into()),
+    });
+    let prompt = paint(&mut app, 24, 6, false);
+    assert!(
+        prompt.contains("Owner someone") && prompt.contains("Confirm"),
+        "{prompt}"
+    );
+    app.event(Event::Key(KeyCode::Esc.into()));
+    assert!(app.confirm.is_none());
+    press(&mut app, 't');
+    press(&mut app, 'j');
+    assert!(paint(&mut app, 24, 6, false).contains("▌mint light"));
+    app.event(Event::Key(KeyCode::Esc.into()));
+    for c in ['2', '3', '?'] {
+        press(&mut app, c);
+        assert!(!paint(&mut app, 24, 6, true).contains("Resize"));
+    }
+}
+
+#[test]
+fn graphics_ledger_separates_zero_unknown_and_dedicated_memory() {
+    let mut s = fixture();
+    s.gpus.remove(0);
+    s.gpus[0].shared_counters = true;
+    s.gpus[0].shared_bytes.insert(42, 0);
+    s.processes.push(Process {
+        pid: 99,
+        ..Default::default()
+    });
+    let mut app = App::default();
+    app.update(s);
+    press(&mut app, 'v');
+    assert_eq!(app.table.sort, Field::Graphics);
+    assert_eq!(app.table.rows[0].get(Field::Graphics), Some(0.));
+    assert_eq!(app.table.rows[1].get(Field::Graphics), None);
+    assert_eq!(app.table.rows[0].get(Field::Vram), None);
+    let screen = paint(&mut app, 58, 15, false);
+    assert!(
+        screen.contains("GPU RAM") && !screen.contains("VRAM"),
+        "{screen}"
+    );
 }

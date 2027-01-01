@@ -1,7 +1,7 @@
 mod drm;
 mod tegra;
 
-use super::{Gpu, nvml::Nvidia};
+use super::{Gpu, mtml::MooreThreads, nvml::Nvidia};
 pub use drm::{DrmFd, drm_fds};
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -168,6 +168,8 @@ struct Cards {
     nodes: HashMap<String, String>,
     nvidia_active: Vec<String>,
     nvidia_asleep: bool,
+    moore_active: Vec<String>,
+    moore_asleep: bool,
 }
 
 impl Cards {
@@ -235,13 +237,18 @@ impl Cards {
                 id: id.clone(),
                 ..Gpu::default()
             };
+            let moore = pci.starts_with("1ed5:");
             if sleeping(&device) {
+                cards.moore_asleep |= moore;
                 gpu.state = "Asleep".into();
                 cards.nvidia_asleep |= driver == "nvidia";
             } else if driver == "nvidia" {
                 cards.nvidia_active.push(id.clone());
                 gpu.state = "NVML unavailable".into();
             } else {
+                if moore && field("PCI_SLOT_NAME=").is_some() {
+                    cards.moore_active.push(id.clone());
+                }
                 if virtual_adapter(driver).is_some() {
                     gpu.state = "Virtual adapter".into();
                 }
@@ -256,6 +263,7 @@ impl Cards {
 #[derive(Default)]
 pub struct Linux {
     nvidia: Nvidia,
+    moore: MooreThreads,
     drm: drm::Drm,
     names: HashMap<String, String>,
 }
@@ -264,6 +272,17 @@ impl Linux {
     pub fn sample(&mut self, fds: &[DrmFd], elapsed: f64) -> Vec<Gpu> {
         let root = Path::new("/");
         let mut cards = Cards::discover(root, &mut self.names);
+        if let Some(session) = self.moore.session(!cards.moore_active.is_empty(), || {
+            ["libmtml.so.2", "libmtml.so"]
+                .into_iter()
+                .find_map(|name| unsafe { libloading::Library::new(name).ok() })
+        }) {
+            for id in &cards.moore_active {
+                if let Some(card) = cards.gpus.get_mut(id) {
+                    session.update(card, cards.moore_asleep);
+                }
+            }
+        }
         self.drm.update(&mut cards.gpus, &cards.nodes, fds, elapsed);
         let active = cards
             .nvidia_asleep

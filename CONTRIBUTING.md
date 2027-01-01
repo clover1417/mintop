@@ -19,6 +19,8 @@ cargo test --locked -- --include-ignored
 
 The tests use pretend device files, so they also cover hardware you don't have, even processors that go offline. The ones marked ignored read your real machine. The test that ends a process only ends one it started itself.
 
+A few tests need root, and as a normal user they say that they were skipped. GitHub runs them with `sudo`, so you don't have to run unfinished code as root on your own computer.
+
 GitHub runs the same checks on x64 and ARM64 for linux, windows and macOS.
 
 ## The source
@@ -28,12 +30,13 @@ GitHub runs the same checks on x64 and ARM64 for linux, windows and macOS.
 | `src/monitor.rs` | Takes one complete reading of the machine |
 | `src/machine/` | CPU, RAM, disks, network and processes on each system |
 | `src/gpu/` | One reader for each kind of GPU |
-| `src/tcp.rs` | TCP traffic for each process on linux |
+| `src/network/` | Network traffic for each process, one file for each system |
+| `src/tcp.rs` | The TCP connections on linux, which is all a normal user gets |
 | `src/tasks.rs` | Groups processes into apps, sorts and filters them |
 | `src/history.rs` | The last minute of readings behind the charts |
 | `src/actions.rs` | Ends a process, after checking it is still the same one |
 | `src/app.rs` | Pages, keys and what is selected |
-| `src/ui/` | Everything drawn on screen, including the leaf |
+| `src/ui/` | Everything drawn on screen, including the leaf. `compact.rs` is the layout for small windows |
 | `src/presets.rs` | Every theme and its colors |
 | `src/theme.rs` | Keeps text readable and works out the see-through colors |
 | `src/probe.rs` | Asks the terminal which colors it has |
@@ -61,7 +64,7 @@ The wallpaper in the second one is `wall2.png` from [hyprland](https://github.co
 
 ## Testing on virtual machines
 
-[tests/guest.py](tests/guest.py) starts debian 12 in QEMU and uses mintop through its terminal like a person would. It runs as an unprivileged user and only ends a `sleep` process made for the test.
+[tests/guest.py](tests/guest.py) starts debian 12 in QEMU and uses mintop through its terminal like a person would. It runs as an unprivileged user and only ends a `sleep` process made for the test. With `--checks` and a test binary it also runs the tests that need root, inside the machine.
 
 You need python 3 with `pexpect` and `pyte`, QEMU with virtio GPU support, and the [debian 12 nocloud image](https://cloud.debian.org/images/cloud/bookworm/latest/) for the same processor type as your build.
 

@@ -1,11 +1,12 @@
 use super::{Gpu, adapter};
 use crate::iokit::Entry;
 use objc2_core_foundation::{
-    CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType, kCFAllocatorDefault,
+    CFArray, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType, kCFAllocatorDefault,
 };
 use objc2_io_kit::{
-    IOIteratorNext, IORegistryEntryCreateCFProperty, IOServiceGetMatchingServices,
-    IOServiceMatching, kIOReturnSuccess,
+    IOIteratorNext, IORegistryEntryCreateCFProperties, IORegistryEntryCreateCFProperty,
+    IORegistryEntryGetChildIterator, IOServiceGetMatchingServices, IOServiceMatching,
+    kIOReturnSuccess, kIOServicePlane,
 };
 
 impl Entry {
@@ -40,6 +41,54 @@ impl Entry {
         Some(u32::from_le_bytes(data.get(..4)?.try_into().ok()?))
     }
 
+    fn usage(&self) -> Option<(u32, u64)> {
+        let mut ptr = std::ptr::null_mut();
+        // Dynamic client statistics are generated when serializing the registry table.
+        let props = unsafe {
+            if IORegistryEntryCreateCFProperties(self.0, &mut ptr, None, 0) != kIOReturnSuccess {
+                return None;
+            }
+            let table = CFRetained::from_raw(std::ptr::NonNull::new(ptr)?);
+            CFRetained::cast_unchecked::<CFDictionary<CFString, CFType>>(table)
+        };
+        let creator = props.get(&CFString::from_str("IOUserClientCreator"))?;
+        let creator = creator.downcast_ref::<CFString>()?.to_string();
+        let pid = creator
+            .strip_prefix("pid ")?
+            .split_once(',')?
+            .0
+            .parse()
+            .ok()?;
+        let array = props.get(&CFString::from_str("AppUsage"))?;
+        let queues = unsafe { array.downcast_ref::<CFArray>()?.cast_unchecked::<CFType>() };
+        let mut ns = None;
+        let key = CFString::from_str("accumulatedGPUTime");
+        for i in 0..queues.len() {
+            let item = queues.get(i)?;
+            let values = unsafe {
+                item.downcast_ref::<CFDictionary>()?
+                    .cast_unchecked::<CFString, CFType>()
+            };
+            if let Some(time) = values.get(&key) {
+                let time = u64::try_from(time.downcast_ref::<CFNumber>()?.as_i64()?).ok()?;
+                ns = Some(time.checked_add(ns.unwrap_or_default())?);
+            }
+        }
+        Some((pid, ns?))
+    }
+
+    fn children(&self) -> Option<Entry> {
+        let mut iter = 0;
+        let status = unsafe {
+            IORegistryEntryGetChildIterator(
+                self.0,
+                &mut crate::iokit::io_name(kIOServicePlane),
+                &mut iter,
+            )
+        };
+        (status == kIOReturnSuccess && iter != 0).then(|| Entry(iter))
+    }
+
     fn read(&self) -> Option<Gpu> {
         let id = self.id()?;
         let parent = self.parent();
@@ -63,10 +112,15 @@ impl Entry {
 }
 
 #[derive(Default)]
-pub struct Native;
+pub struct Native(super::Times);
 
 impl Native {
-    pub fn sample(&mut self) -> Vec<Gpu> {
+    pub fn sample(&mut self, tasks: &[crate::model::Process], elapsed: f64) -> Vec<Gpu> {
+        let previous = std::mem::take(&mut self.0);
+        let starts = tasks
+            .iter()
+            .map(|p| (p.pid, p.start))
+            .collect::<std::collections::HashMap<_, _>>();
         let Some(matching) = (unsafe { IOServiceMatching(c"IOAccelerator".as_ptr()) }) else {
             return vec![];
         };
@@ -83,11 +137,45 @@ impl Native {
             return vec![];
         }
         let iterator = Entry(iterator);
-        std::iter::from_fn(|| {
+        let mut devices: Vec<_> = std::iter::from_fn(|| {
             let entry = IOIteratorNext(iterator.0);
             (entry != 0).then(|| Entry(entry))
         })
-        .filter_map(|entry| entry.read())
-        .collect()
+        .filter_map(|entry| {
+            let mut gpu = entry.read()?;
+            if let Some(iter) = entry.children() {
+                let id = entry.id()?;
+                loop {
+                    let handle = IOIteratorNext(iter.0);
+                    if handle == 0 {
+                        break;
+                    }
+                    let child = Entry(handle);
+                    if let Some((pid, time)) = child.usage()
+                        && let Some(client) = child.id()
+                        && let Some(&start) = starts.get(&pid)
+                    {
+                        self.0
+                            .record(&previous, &mut gpu, (id, client, pid, start), time, elapsed);
+                    }
+                }
+            }
+            Some(gpu)
+        })
+        .collect();
+        // The graphics ledger is task-wide. Charge it once, never to dedicated VRAM.
+        if let Some(gpu) = devices.iter_mut().find(|g| g.shared) {
+            gpu.shared_counters = true;
+            for p in tasks {
+                if let Some(bytes) = p.graphics {
+                    gpu.shared_bytes.insert(p.pid, bytes);
+                }
+                if p.graphics.is_some_and(|n| n > 0) {
+                    gpu.clients.entry(p.pid).or_default();
+                    gpu.client_status.clear();
+                }
+            }
+        }
+        devices
     }
 }

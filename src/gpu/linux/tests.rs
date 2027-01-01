@@ -87,6 +87,36 @@ fn sparse_cards_and_suspended_nvidia() {
 }
 
 #[test]
+fn moore_threads_uses_awake_pci_slots_once_regardless_of_driver_name() {
+    let tree = Fixture::new();
+    for (node, slot, vendor) in [
+        ("card1", "0000:0A:00.1", "1ED5"),
+        ("renderD128", "0000:0A:00.1", "1ED5"),
+        ("card2", "0000:02:00.0", "1ed5"),
+        ("card3", "0000:03:00.0", "1234"),
+    ] {
+        tree.write(
+            &format!("sys/class/drm/{node}/device/uevent"),
+            &format!("DRIVER=mtgpu\nPCI_ID={vendor}:0100\nPCI_SLOT_NAME={slot}"),
+        );
+    }
+    tree.write(
+        "sys/class/drm/card2/device/power/runtime_status",
+        "suspending",
+    );
+    let cards = tree.cards();
+    assert_eq!(cards.gpus.len(), 3);
+    assert_eq!(cards.moore_active, ["0000:0a:00.1"]);
+    assert!(cards.moore_asleep);
+    assert_eq!(cards.gpus["0000:02:00.0"].state, "Asleep");
+    tree.write(
+        "sys/class/drm/card1/device/power/runtime_status",
+        "suspended",
+    );
+    assert!(tree.cards().moore_active.is_empty());
+}
+
+#[test]
 fn missing_drm_counters_are_not_zero_clients() {
     let tree = Fixture::new();
     for (i, driver) in ["virtio-pci", "virtio-pci", "nvidia", "nvidia"]

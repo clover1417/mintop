@@ -14,6 +14,42 @@ use toml_parser::{
     parser::{self, EventKind::*, RecursionGuard},
 };
 
+#[cfg(unix)]
+fn account_home(uid: Option<u32>, user: Option<&str>) -> Option<(u32, PathBuf)> {
+    use std::os::unix::ffi::OsStrExt;
+    let mut data = vec![0; 16384];
+    let mut entry = std::mem::MaybeUninit::uninit();
+    let mut result = std::ptr::null_mut();
+    // The returned pw_dir borrows data. Copy it before releasing the buffer.
+    unsafe {
+        let status = if let Some(id) = uid {
+            libc::getpwuid_r(
+                id,
+                entry.as_mut_ptr(),
+                data.as_mut_ptr(),
+                data.len(),
+                &mut result,
+            )
+        } else {
+            let name = std::ffi::CString::new(user?).ok()?;
+            libc::getpwnam_r(
+                name.as_ptr(),
+                entry.as_mut_ptr(),
+                data.as_mut_ptr(),
+                data.len(),
+                &mut result,
+            )
+        };
+        if status != 0 || result.is_null() || (*result).pw_dir.is_null() {
+            return None;
+        }
+        let home = PathBuf::from(std::ffi::OsStr::from_bytes(
+            std::ffi::CStr::from_ptr((*result).pw_dir).to_bytes(),
+        ));
+        home.is_absolute().then_some(((*result).pw_uid, home))
+    }
+}
+
 fn directory() -> Option<PathBuf> {
     let path = |key| {
         env::var_os(key)
@@ -174,6 +210,7 @@ pub struct Appearance {
     original: Option<(usize, Background, bool)>,
     terminal: TerminalColors,
     path: Option<PathBuf>,
+    pub borrowed: bool,
 }
 
 impl Default for Appearance {
@@ -194,6 +231,7 @@ impl Appearance {
             original: None,
             terminal: *term,
             path: None,
+            borrowed: false,
             transparent: false,
             warning: String::new(),
             automatic: true,
@@ -201,7 +239,55 @@ impl Appearance {
     }
 
     pub fn load(term: &TerminalColors) -> Self {
+        #[cfg(unix)]
+        if crate::actions::privileged()
+            && (env::var_os("SUDO_UID").is_some()
+                || env::var_os("DOAS_USER").is_some()
+                || env::var_os("SUDO_USER").is_some())
+        {
+            let Some((_, root)) = account_home(Some(0), None) else {
+                return Self::from_dir(term, None);
+            };
+            let uid = env::var("SUDO_UID").ok().and_then(|s| s.parse().ok());
+            let caller = env::var("DOAS_USER")
+                .or_else(|_| env::var("SUDO_USER"))
+                .ok();
+            let settings = |p: PathBuf| {
+                let base = env::var_os("XDG_CONFIG_HOME")
+                    .map(PathBuf::from)
+                    .filter(|path| {
+                        path.starts_with(&p)
+                            && !path
+                                .components()
+                                .any(|c| c == std::path::Component::ParentDir)
+                    })
+                    .unwrap_or_else(|| p.join(".config"));
+                base.join("mintop")
+            };
+            let home = account_home(uid, caller.as_deref())
+                .filter(|(id, _)| *id != 0)
+                .map(|(_, p)| settings(p));
+            let root = root.canonicalize().unwrap_or(root);
+            return Self::elevated(term, settings(root), home);
+        }
         Self::from_dir(term, directory())
+    }
+
+    #[cfg(unix)]
+    fn elevated(term: &TerminalColors, root: PathBuf, caller: Option<PathBuf>) -> Self {
+        if matches!(root.join("config.toml").try_exists(), Ok(false))
+            && let Some(dir) = caller
+            && dir.join("config.toml").is_file()
+        {
+            let mut a = Self::from_dir(term, Some(dir));
+            a.borrowed = true;
+            return a;
+        }
+        let linked =
+            root.ancestors().any(Path::is_symlink) || root.join("config.toml").is_symlink();
+        let mut a = Self::from_dir(term, Some(root));
+        a.borrowed = linked;
+        a
     }
 
     pub fn from_dir(term: &TerminalColors, dir: Option<PathBuf>) -> Self {
@@ -295,6 +381,9 @@ impl Appearance {
     pub fn keep(&mut self) -> io::Result<()> {
         self.original = None;
         self.automatic = false;
+        if self.borrowed {
+            return Ok(());
+        }
         let path = self
             .path
             .as_deref()
@@ -407,4 +496,28 @@ mod tests {
         assert_eq!(fs::read(&config).unwrap(), [255]);
         fs::remove_dir_all(dir).unwrap();
     }
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn elevated_settings_are_borrowed_only_when_needed() {
+    let root = std::env::temp_dir().join(format!("mintop-root-{}", std::process::id()));
+    let user = root.join("caller");
+    std::fs::create_dir(&root).unwrap();
+    std::fs::create_dir(&user).unwrap();
+    let user_file = user.join("config.toml");
+    let data = "theme = 'dracula'\nbackground = 'off'\n";
+    std::fs::write(&user_file, data).unwrap();
+    let load =
+        || Appearance::elevated(&TerminalColors::default(), root.clone(), Some(user.clone()));
+    let mut a = load();
+    assert_eq!(a.themes[a.index].0, "dracula");
+    a.begin();
+    a.preview(0);
+    a.keep().unwrap();
+    assert_eq!(std::fs::read_to_string(user_file).unwrap(), data);
+    std::fs::write(root.join("config.toml"), "theme = 'nord'").unwrap();
+    let a = load();
+    assert_eq!(a.themes[a.index].0, "nord");
+    std::fs::remove_dir_all(root).unwrap();
 }

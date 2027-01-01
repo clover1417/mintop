@@ -1,15 +1,16 @@
 mod counters;
 mod dxcore;
+mod mtml;
 
 use self::{counters::Adapters, dxcore::DxCore};
-use super::{Gpu, nvml::Nvidia};
+use super::{Gpu, mtml::MooreThreads, nvml::Nvidia};
 use crate::pdh::Query;
 use std::time::{Duration, Instant};
 
 use windows::Wdk::Graphics::Direct3D::{
     D3DKMT_ADAPTERADDRESS, D3DKMT_CLOSEADAPTER, D3DKMT_OPENADAPTERFROMLUID,
     D3DKMT_QUERYADAPTERINFO, D3DKMTCloseAdapter, D3DKMTOpenAdapterFromLuid, D3DKMTQueryAdapterInfo,
-    KMTQAITYPE_ADAPTERADDRESS,
+    KMTQAITYPE_ADAPTERADDRESS, KMTQUERYADAPTERINFOTYPE,
 };
 use windows::Win32::Foundation::LUID;
 use windows::Win32::Graphics::Dxgi::{
@@ -22,11 +23,13 @@ pub struct Native {
     counters: Option<Counters>,
     dxcore: std::cell::OnceCell<Option<DxCore>>,
     nvidia: Nvidia,
+    moore: MooreThreads,
 }
 
 impl Native {
     pub fn sample(&mut self) -> Vec<Gpu> {
-        let mut adapters = enumerate(self.dxcore.get_or_init(DxCore::open).as_ref());
+        let mut moore = Vec::new();
+        let mut adapters = enumerate(self.dxcore.get_or_init(DxCore::open).as_ref(), &mut moore);
         if adapters.is_empty() {
             self.counters = None;
         } else {
@@ -39,6 +42,7 @@ impl Native {
                 counters::clients(&mut adapters, None, None);
             }
         }
+        mtml::update(&mut self.moore, &mut adapters, &mut moore);
         counters::merge(adapters, self.nvidia.sample(None))
     }
 }
@@ -48,12 +52,14 @@ struct Counters {
     engine: Option<PDH_HCOUNTER>,
     adapter: Option<PDH_HCOUNTER>,
     process: Option<PDH_HCOUNTER>,
+    shared: Option<PDH_HCOUNTER>,
     retry_at: Option<Instant>,
 }
 
 impl Counters {
     const ENGINE: &str = r"\GPU Engine(*)\Utilization Percentage";
     const ADAPTER: &str = r"\GPU Adapter Memory(*)\Dedicated Usage";
+    const SHARED: &str = r"\GPU Process Memory(*)\Shared Usage";
     const PROCESS: &str = r"\GPU Process Memory(*)\Dedicated Usage";
 
     fn new() -> Option<Self> {
@@ -62,6 +68,7 @@ impl Counters {
             engine: query.add(Self::ENGINE),
             adapter: query.add(Self::ADAPTER),
             process: query.add(Self::PROCESS),
+            shared: query.add(Self::SHARED),
             retry_at: None,
             query,
         })
@@ -77,15 +84,25 @@ impl Counters {
         let engine = read(self.engine);
         let adapter = read(self.adapter);
         let process = read(self.process);
-        let missing = (engine.is_none(), adapter.is_none(), process.is_none());
+        let integrated = gpus.values().any(|g| g.shared);
+        let shared = if integrated { read(self.shared) } else { None };
+        let missing = (
+            engine.is_none(),
+            adapter.is_none(),
+            process.is_none(),
+            integrated && shared.is_none(),
+        );
         counters::clients(gpus, engine, process);
+        if let Some(values) = shared {
+            counters::shared_memory(gpus, values);
+        }
         if let Some(values) = adapter {
             counters::memory(gpus, values);
         }
 
         // Newly opened rate counters need two samples. Give them time to warm
         // up and avoid losing history for working counters on a partial retry.
-        if missing == (false, false, false) {
+        if missing == (false, false, false, false) {
             self.retry_at = None;
             return;
         }
@@ -107,6 +124,7 @@ impl Counters {
             (missing.0, &mut self.engine, Self::ENGINE),
             (missing.1, &mut self.adapter, Self::ADAPTER),
             (missing.2, &mut self.process, Self::PROCESS),
+            (missing.3, &mut self.shared, Self::SHARED),
         ] {
             if failed {
                 self.query.replace(handle, path);
@@ -133,7 +151,7 @@ fn missing_pdh_handles_are_not_zero_clients() {
     assert!(counters.retry_at.is_none());
 }
 
-fn enumerate(dxcore: Option<&DxCore>) -> Adapters {
+fn enumerate(dxcore: Option<&DxCore>, moore: &mut Vec<LUID>) -> Adapters {
     let mut adapters = Adapters::new();
     let Ok(factory) = (unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }) else {
         return adapters;
@@ -150,6 +168,9 @@ fn enumerate(dxcore: Option<&DxCore>) -> Adapters {
         }
         let luid = desc.AdapterLuid;
         let key = (luid.HighPart as u32, luid.LowPart);
+        if desc.VendorId == 0x1ed5 {
+            moore.push(luid);
+        }
         let id = (desc.VendorId == 0x10de)
             .then(|| pci_address(luid))
             .flatten()
@@ -177,7 +198,7 @@ fn enumerate(dxcore: Option<&DxCore>) -> Adapters {
     adapters
 }
 
-fn pci_address(luid: LUID) -> Option<String> {
+unsafe fn query_adapter<T>(luid: LUID, kind: KMTQUERYADAPTERINFOTYPE, data: &mut T) -> Option<()> {
     let mut handle = D3DKMT_OPENADAPTERFROMLUID {
         AdapterLuid: luid,
         hAdapter: 0,
@@ -185,24 +206,27 @@ fn pci_address(luid: LUID) -> Option<String> {
     if unsafe { D3DKMTOpenAdapterFromLuid(&mut handle) }.is_err() {
         return None;
     }
-    let mut address = D3DKMT_ADAPTERADDRESS::default();
     let mut info = D3DKMT_QUERYADAPTERINFO {
         hAdapter: handle.hAdapter,
-        Type: KMTQAITYPE_ADAPTERADDRESS,
-        pPrivateDriverData: (&raw mut address).cast(),
-        PrivateDriverDataSize: size_of::<D3DKMT_ADAPTERADDRESS>() as u32,
+        Type: kind,
+        pPrivateDriverData: std::ptr::from_mut(data).cast(),
+        PrivateDriverDataSize: size_of::<T>() as u32,
     };
-    // The driver fills this fixed-size address synchronously, before the handle closes.
+    // QueryAdapterInfo writes into the caller's typed buffer before the handle closes.
     let status = unsafe { D3DKMTQueryAdapterInfo(&mut info) };
     unsafe {
         let _ = D3DKMTCloseAdapter(&D3DKMT_CLOSEADAPTER {
             hAdapter: handle.hAdapter,
         });
     }
-    status.is_ok().then(|| {
-        format!(
-            "0000:{:02x}:{:02x}.{}",
-            address.BusNumber, address.DeviceNumber, address.FunctionNumber
-        )
-    })
+    status.is_ok().then_some(())
+}
+
+fn pci_address(luid: LUID) -> Option<String> {
+    let mut address = D3DKMT_ADAPTERADDRESS::default();
+    unsafe { query_adapter(luid, KMTQAITYPE_ADAPTERADDRESS, &mut address) }?;
+    Some(format!(
+        "0000:{:02x}:{:02x}.{}",
+        address.BusNumber, address.DeviceNumber, address.FunctionNumber
+    ))
 }

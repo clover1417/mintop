@@ -43,6 +43,7 @@ pub struct Confirm {
     pub force: bool,
     pub title: String,
     pub targets: Vec<Process>,
+    pub foreign_owner: Option<String>,
 }
 
 #[derive(Default)]
@@ -63,7 +64,8 @@ pub struct App {
     pub confirm: Option<Confirm>,
     pub message: String,
     pub hits: Vec<(Rect, Action)>,
-    pub compact: bool,
+    pub too_small: bool,
+    pub narrow: bool,
 }
 
 pub fn selected(s: &Snapshot, id: &str) -> usize {
@@ -116,8 +118,11 @@ impl App {
         self.table.rebuild(s, g, self.page == Gpu);
     }
     fn default_gpu_sort(&mut self) {
-        self.table.sort = if Field::Vram.available(devices(&self.view().s, Gpu, &self.device)) {
+        let g = devices(&self.view().s, Gpu, &self.device);
+        self.table.sort = if Field::Vram.available(g) {
             Field::Vram
+        } else if Field::Graphics.available(g) {
+            Field::Graphics
         } else {
             Field::GpuLoad
         };
@@ -192,7 +197,13 @@ impl App {
             self.message = "Protected task or unknown owner. Select an individual PID.".into();
             return;
         }
+        let foreign_owner = targets[0]
+            .owner
+            .as_ref()
+            .filter(|id| Some(*id) != actions::current_owner().as_ref())
+            .map(|id| actions::owner_name(id));
         self.confirm = Some(Confirm {
+            foreign_owner,
             force,
             title,
             targets,
@@ -207,17 +218,31 @@ impl App {
                 Err(reason) => detail = format!("  ·  {reason}"),
             }
         }
-        self.message = format!(
-            "Request sent to {sent}/{} processes{detail}",
-            prompt.targets.len()
-        );
+        let total = prompt.targets.len();
+        self.message = if self.narrow {
+            format!("Sent to {sent}/{total}{detail}")
+        } else {
+            format!("Request sent to {sent}/{total} processes{detail}")
+        };
         self.inspect = None;
     }
     fn sort(&mut self, field: Field) {
+        let g = devices(&self.view().s, self.page, &self.device);
+        if field == Field::Tcp && !field.available(g) {
+            self.message = if self.narrow {
+                "NET needs admin rights"
+            } else {
+                "Run mintop as administrator to see NET"
+            }
+            .into();
+            return;
+        }
         if self.page == System {
             return;
         }
-        if field.available(devices(&self.view().s, self.page, &self.device)) {
+        if field == Field::Vram && !field.available(g) && Field::Graphics.available(g) {
+            self.table.choose(Field::Graphics);
+        } else if field.available(g) {
             self.table.choose(field);
         } else {
             self.message = format!("{} unavailable for this view", field.label());
@@ -311,7 +336,7 @@ impl App {
                 if k.code == Char('c') && modifiers == KeyModifiers::CONTROL {
                     return true;
                 }
-                if self.compact {
+                if self.too_small {
                     return k.code == Char('q');
                 }
                 self.message.clear();
@@ -407,7 +432,7 @@ impl App {
             Event::Mouse(m)
                 if (!self.overlay() || self.appearance.open())
                     && !self.filtering
-                    && !self.compact =>
+                    && !self.too_small =>
             {
                 match m.kind {
                     MouseEventKind::ScrollUp if self.appearance.open() => self.appearance.step(-1),

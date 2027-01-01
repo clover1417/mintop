@@ -3,10 +3,36 @@ use crate::{gpu::Gpu, tasks::Row};
 use Field::*;
 
 fn columns(w: u16, sort: Field, devs: &[Gpu]) -> Vec<(Field, u16)> {
-    let required = |key| matches!(key, Cpu | Ram | Vram) || key == sort;
+    if w < 54 {
+        let mut room = w;
+        let mut cols = vec![];
+        for field in [
+            sort, Vram, Graphics, Cpu, Ram, GpuLoad, Pid, Tcp, Read, Write, Shared,
+        ] {
+            if field == Name || !field.available(devs) || cols.iter().any(|&(f, _)| f == field) {
+                continue;
+            }
+            let size = match field {
+                Pid => 8,
+                Read | Write | Tcp | Ram => 7,
+                _ => 6,
+            };
+            if room >= size + 8 {
+                cols.push((field, size));
+                room -= size;
+            }
+        }
+        cols.insert(0, (Name, room));
+        return cols;
+    }
+    let dedicated = Vram.available(devs);
+    let required =
+        |key| matches!(key, Cpu | Ram | Vram) || key == sort || key == Graphics && !dedicated;
     let mut occupied = 0;
     let mut fields = Vec::new();
-    for key in Field::ALL {
+    for key in [
+        Name, Pid, Cpu, Ram, GpuLoad, Vram, Graphics, Shared, Read, Write, Tcp,
+    ] {
         if key == Name || !key.available(devs) {
             continue;
         }
@@ -14,7 +40,7 @@ fn columns(w: u16, sort: Field, devs: &[Gpu]) -> Vec<(Field, u16)> {
             Pid | Shared => 9,
             Cpu | GpuLoad => 8,
             Ram => 11,
-            Vram => 10,
+            Vram | Graphics => 10,
             _ => 12,
         };
         if occupied + size + 16 <= w || required(key) {
@@ -38,7 +64,7 @@ fn tint(theme: &Theme, field: Field, vram: Color) -> Color {
         Ram | Shared => theme.reading(theme.memory),
         GpuLoad => theme.reading(theme.accent),
         Tcp => theme.reading(theme.download),
-        Vram => vram,
+        Vram | Graphics => vram,
         Name => theme.text,
         Pid => theme.quiet,
     }
@@ -57,7 +83,7 @@ fn cell(row: &Row, key: Field) -> String {
                 s
             }
         }
-        Vram => v.map_or_else(|| "-".into(), |n| format!("{} MiB", mib(n as u64))),
+        Vram | Graphics => v.map_or_else(|| "-".into(), |n| format!("{} MiB", mib(n as u64))),
         _ => rate(v),
     }
 }
@@ -133,8 +159,12 @@ impl Canvas<'_> {
             self.icon("\u{eab6}", "▸")
         };
         self.put(x, r.y, 1, marker, self.theme.quiet);
-        x += 2;
-        if self.nerd && r.right().saturating_sub(x) >= 10 {
+        x += if self.rect.width < 58 && marker.is_empty() {
+            0
+        } else {
+            2
+        };
+        if self.nerd && self.rect.width >= 58 && r.right().saturating_sub(x) >= 10 {
             let mut icon = app_icon(&self.theme, &row.title);
             if icon.0 == FALLBACK
                 && let Some(exe) = view.s.processes[row.members[0]]
@@ -162,6 +192,11 @@ impl Canvas<'_> {
             String::new()
         };
         let space = r.right().saturating_sub(x);
+        let count = if self.rect.width < 58 && space < width(&count) + 4 {
+            String::new()
+        } else {
+            count
+        };
         let name = fit(&row.title, space.saturating_sub(width(&count)).max(1));
         self.put(
             x,
@@ -245,12 +280,16 @@ impl Canvas<'_> {
         let gpus = devices(&view.s, page, device);
         let cols = columns(r.width - 2, table.sort, gpus);
         let vram = self.theme.vram_text(self.transparent);
-        table.visible = r.height.saturating_sub(2).into();
+        let compact = self.rect.width < 58 || self.rect.height < 15;
+        let header = if compact { 1 } else { 2 };
+        table.visible = r.height.saturating_sub(header).into();
         table.follow();
         let adapter = (page == Page::Gpu && view.s.gpus.len() > 1 && !device.is_empty())
             .then(|| (selected(&view.s, device) + 1, view.s.gpus.len()));
-        self.caption(r, page, table, adapter);
-        let mut y = r.y + 1;
+        if !compact {
+            self.caption(r, page, table, adapter);
+        }
+        let mut y = r.y + header - 1;
         self.fill(
             Rect::new(r.x, y, r.width, 1),
             self.surface(self.theme.header),
@@ -258,6 +297,11 @@ impl Canvas<'_> {
         let mut x = r.x + 1;
         for &(key, w) in &cols {
             let mut label = match key {
+                Name if compact && table.flat => "Name",
+                Name if compact => "App",
+                Graphics if compact => "GRAM",
+                Read if compact => "Read",
+                Write if compact => "Write",
                 Name if table.flat => "Process",
                 Name => "Application",
                 Shared
@@ -268,9 +312,15 @@ impl Canvas<'_> {
                 {
                     "Intel"
                 }
-                _ => key.label(),
+                _ => key.heading(&view.s),
             }
             .to_string();
+            if compact
+                && key == Name
+                && let Some((i, n)) = adapter
+            {
+                label = format!("GPU{i}/{n}");
+            }
             let mut style = Style::new().fg(tint(&self.theme, key, vram));
             if self.transparent {
                 style = style.bold();
@@ -279,7 +329,9 @@ impl Canvas<'_> {
                 }
             }
             if key == table.sort {
-                label += if table.asc {
+                label += if compact {
+                    if table.asc { "↑" } else { "↓" }
+                } else if table.asc {
                     self.icon(" \u{f431}", " ↑")
                 } else {
                     self.icon(" \u{f433}", " ↓")
@@ -287,7 +339,9 @@ impl Canvas<'_> {
                 style = style.bold();
             }
             if key == Name {
-                let indent = if self.nerd && width(&label) + 5 <= w {
+                let indent = if compact {
+                    0
+                } else if self.nerd && width(&label) + 5 <= w {
                     5
                 } else {
                     2
@@ -349,7 +403,11 @@ impl Canvas<'_> {
                         focused,
                     );
                 } else {
-                    let label = cell(row, key);
+                    let label = if compact && w <= 8 {
+                        super::compact::value(row, key)
+                    } else {
+                        cell(row, key)
+                    };
                     let color = if label == "-" {
                         self.theme.muted
                     } else if key != Pid && row.get(key) == Some(0.) {
@@ -358,7 +416,9 @@ impl Canvas<'_> {
                         tint(&self.theme, key, vram)
                     };
                     let mut style = Style::new().fg(color);
-                    if focused || key == Vram && row.get(Vram).is_some_and(|v| v > 0.) {
+                    if focused
+                        || matches!(key, Vram | Graphics) && row.get(key).is_some_and(|v| v > 0.)
+                    {
                         style = style.bold();
                     }
                     self.right(x + w, y, w, &label, style);
@@ -377,7 +437,7 @@ impl Canvas<'_> {
                 } else {
                     ("│", self.theme.line)
                 };
-                self.put(r.right(), r.y + 2 + i as u16, 1, glyph, color);
+                self.put(r.right(), r.y + header + i as u16, 1, glyph, color);
             }
         }
     }

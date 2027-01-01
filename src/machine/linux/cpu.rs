@@ -119,7 +119,15 @@ impl Processors {
         }
         let now: HashMap<_, _> = packages.into_values().collect();
         let prev = std::mem::replace(&mut self.energy, now);
-        if prev.len() != self.energy.len() || prev.is_empty() {
+        if self.energy.is_empty() {
+            // The AMD family 15h driver publishes current package power directly.
+            return entries("/sys/class/hwmon")
+                .filter(|d| read(d.path().join("name")).trim() == "fam15h_power")
+                .filter_map(|d| number(d.path().join("power1_input")))
+                .map(|uw| uw as f64 / 1e6)
+                .reduce(|a, b| a + b);
+        }
+        if prev.len() != self.energy.len() {
             return None;
         }
         self.energy
